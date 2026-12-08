@@ -394,7 +394,7 @@ class TelebirrService:
             )
             data = r.json() if r.content else {}
             biz_out = data.get("biz_content") if isinstance(data.get("biz_content"), dict) else {}
-            trade_status = str(biz_out.get("trade_status") or data.get("trade_status") or "").upper()
+            trade_status = str(biz_out.get("order_status") or biz_out.get("trade_status") or data.get("trade_status") or "").upper()
             paid = trade_status in (
                 "PAY_SUCCESS", "SUCCESS", "COMPLETED", "PAID", "FINISH"
             ) or str(data.get("code")) in ("0", "200") and trade_status in (

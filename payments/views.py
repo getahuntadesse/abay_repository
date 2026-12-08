@@ -801,15 +801,7 @@ def payment_return(request):
     if not purchase and prepay_id:
         purchase = _purchase_by_ref(prepay_id)
 
-    if not purchase and request.user.is_authenticated:
-        # fallback: latest pending telebirr purchase for this user
-        purchase = (
-            Purchase.objects.filter(user=request.user, status='pending', payment_method='telebirr')
-            .order_by('-created_at')
-            .first()
-        )
-
-    if not purchase:
+    if not purchase or purchase.user_id != request.user.id:
         messages.error(request, 'Purchase not found. If you paid, contact support with your order id.')
         return redirect('books:browse')
 
@@ -818,13 +810,14 @@ def payment_return(request):
         messages.success(request, f'Payment confirmed! "{purchase.book.title}" is in My Books.')
         return redirect('books:my_books_user')
 
-    paid = trade_status in ('PAY_SUCCESS', 'SUCCESS', 'COMPLETED', 'PAID', 'FINISH')
+    # The query string is user-controlled: never trust it. Only Telebirr's queryOrder counts.
+    paid = False
 
-    # Confirm with Telebirr queryOrder when possible
+    # Confirm with Telebirr queryOrder
     if not paid:
         try:
             tb = TelebirrService()
-            ref = merch_order_id or purchase.transaction_reference or purchase.purchase_reference or purchase.transaction_id
+            ref = "".join(c for c in str(purchase.transaction_id) if c.isalnum())
             q = tb.query_order(ref)
             logger.info("Telebirr queryOrder on return: %s", q)
             if q.get('paid') or str(q.get('trade_status', '')).upper() in (
@@ -946,6 +939,8 @@ def _purchase_by_ref(ref):
         | Q(transaction_reference=ref)
         | Q(purchase_reference=ref)
     )
+    if ref.startswith('PUR') and '-' not in ref:
+        q |= Q(transaction_id='PUR-' + ref[3:])
     if alnum and alnum != ref:
         q |= (
             Q(transaction_id=alnum)
@@ -964,6 +959,26 @@ def _purchase_by_ref(ref):
                     return p
     return None
 
+
+
+def _telebirr_payload_matches(purchase, payload):
+    """Merchant code, currency and amount in the notification must match our purchase."""
+    from decimal import Decimal, InvalidOperation
+    expected = str(getattr(settings, 'TELEBIRR_MERCHANT_CODE', '') or '')
+    code = str(payload.get('merch_code') or '')
+    if expected and code and code != expected:
+        return False
+    cur = payload.get('trans_currency')
+    if cur and str(cur).upper() != 'ETB':
+        return False
+    amt = payload.get('total_amount')
+    if amt not in (None, ''):
+        try:
+            if abs(Decimal(str(amt)) - Decimal(str(purchase.amount))) > Decimal('0.01'):
+                return False
+        except (InvalidOperation, ValueError):
+            return False
+    return True
 
 
 @csrf_exempt
@@ -1005,7 +1020,7 @@ def telebirr_webhook(request):
         payment_order_id = payload.get('payment_order_id') or biz.get('payment_order_id')
 
         paid_states = {
-            'Completed', 'completed', 'SUCCESS', 'success', 'Paying',
+            'Completed', 'completed', 'SUCCESS', 'success', 'PAY_SUCCESS',
             'TRADE_SUCCESS', 'Finish', 'finish',
         }
 
@@ -1013,8 +1028,19 @@ def telebirr_webhook(request):
             purchase = _purchase_by_ref(merch_order_id)
             if purchase and purchase.status == 'pending':
                 if trade_status in paid_states or trade_status.lower() in {s.lower() for s in paid_states}:
-                    _complete_purchase(purchase, gateway_ref=payment_order_id or merch_order_id)
-                    logger.info("Telebirr paid purchase=%s", purchase.transaction_id)
+                    if not _telebirr_payload_matches(purchase, payload):
+                        logger.warning("Telebirr webhook mismatch purchase=%s merch_code=%s amount=%s currency=%s",
+                                       purchase.transaction_id, payload.get('merch_code'),
+                                       payload.get('total_amount'), payload.get('trans_currency'))
+                    else:
+                        from payments.telebirr import TelebirrService
+                        q = TelebirrService().query_order(merch_order_id)
+                        if q.get('paid'):
+                            _complete_purchase(purchase, gateway_ref=payment_order_id or merch_order_id)
+                            logger.info("Telebirr paid purchase=%s", purchase.transaction_id)
+                        else:
+                            logger.warning("Telebirr webhook not confirmed by queryOrder purchase=%s status=%s",
+                                           purchase.transaction_id, q.get('trade_status') or q.get('error'))
                 elif trade_status.lower() in ('failure', 'failed', 'expired', 'cancelled'):
                     purchase.status = 'failed'
                     purchase.save(update_fields=['status', 'updated_at'])

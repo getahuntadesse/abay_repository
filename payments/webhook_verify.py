@@ -55,6 +55,9 @@ def telebirr_sign_string(payload: Dict[str, Any]) -> str:
             flat[prefix.split(".")[-1]] = str(obj)
 
     walk(payload)
+    # Telebirr signs the notify field transId under the name trans_id
+    if "transId" in flat and "trans_id" not in flat:
+        flat["trans_id"] = flat.pop("transId")
     return "&".join(f"{k}={flat[k]}" for k in sorted(flat.keys()))
 
 
@@ -74,7 +77,7 @@ def verify_telebirr_signature(payload: Dict[str, Any]) -> Tuple[bool, str]:
             return False, "missing sign"
         if not pub:
             logger.warning("Telebirr webhook: no TELEBIRR_PUBLIC_KEY — signature check skipped")
-            return (not strict) or True, "no public key configured"
+            return (not strict), "no public key configured"
         return False, "missing sign"
 
     if not pub:
@@ -90,7 +93,7 @@ def verify_telebirr_signature(payload: Dict[str, Any]) -> Tuple[bool, str]:
         pub.verify(
             sig_bytes,
             sign_str.encode("utf-8"),
-            padding.PKCS1v15(),
+            padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.AUTO),
             hashes.SHA256(),
         )
         return True, "ok"
