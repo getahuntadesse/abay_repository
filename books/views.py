@@ -1163,6 +1163,9 @@ def book_detail(request, book_id):
             logger.error(f"Error checking wishlist: {e}")
             in_wishlist = False
     
+    if request.user.is_authenticated and book.author_id == request.user.id:
+        has_purchased = True
+
     quality_score = book.checker_score
     
     related_books = []
@@ -1206,6 +1209,12 @@ def purchase_book(request, book_id):
         messages.error(request, 'Book not found.')
         return redirect('books:browse')
     
+    if book.author_id == request.user.id:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'success': False, 'error': 'You cannot purchase your own book'}, status=400)
+        messages.warning(request, 'This is your own book, so there is nothing to purchase.')
+        return redirect('books:detail', book_id=book_id)
+
     if Purchase.objects.filter(user=request.user, book=book, status='completed').exists():
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'success': False, 'error': 'You already own this book'}, status=400)

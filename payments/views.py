@@ -189,6 +189,12 @@ def purchase_book(request, book_id):
         book = get_object_or_404(Book, id=book_id, status='published')
         user = request.user
         
+        if book.author_id == user.id:
+            return JsonResponse({
+                'success': False,
+                'error': 'You cannot purchase your own book.'
+            }, status=400)
+
         # Check if user already owns this book
         if Purchase.objects.filter(user=user, book=book, status='completed').exists():
             return JsonResponse({
