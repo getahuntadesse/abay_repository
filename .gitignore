@@ -498,3 +498,7 @@ access_token.txt
 *.sample
 *.template
 *.dist
+# local backups and rotated logs
+*.bak*
+*.orig
+logs.txt.*
