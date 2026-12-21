@@ -502,3 +502,8 @@ access_token.txt
 *.bak*
 *.orig
 logs.txt.*
+
+# local backups and rotated logs
+*.bak*
+*.orig
+logs.txt.*
