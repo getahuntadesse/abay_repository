@@ -71,7 +71,7 @@ urlpatterns = [
     # Delete book
     path('<int:book_id>/delete/', views.delete_book, name='delete'),
 
-    # Author revision (checker requested changes)
+    # Author revision (reviewer requested changes)
     path('author/revision/<int:book_id>/', views.author_revision_submit, name='author_revision_submit'),
 
     # Author dashboard
@@ -80,26 +80,26 @@ urlpatterns = [
     # ============================================
     # MAKER URLS
     # ============================================
-    path('maker/dashboard/', views.maker_dashboard, name='maker_dashboard'),
-    path('maker/initial-review/<int:book_id>/', views.maker_initial_review, name='maker_initial_review'),
-    path('maker/assign-checker/<int:book_id>/', views.maker_assign_checker, name='maker_assign_checker'),
-    path('maker/review-decision/<int:book_id>/', views.maker_review_decision, name='maker_review_decision'),
-    path('maker/pending-publication/', views.maker_pending_publication, name='maker_pending_publication'),
-    path('maker/publish/<int:book_id>/', views.maker_publish_book, name='maker_publish_book'),
-    path('maker/reject/<int:book_id>/', views.maker_reject_book, name='maker_reject_book'),
-    path('maker/pending-approval/', views.pending_approval, name='pending_approval'),
-    path('maker/publications/', views.my_publications, name='my_publications'),
+    path('editor/dashboard/', views.editor_dashboard, name='editor_dashboard'),
+    path('editor/initial-review/<int:book_id>/', views.editor_initial_review, name='editor_initial_review'),
+    path('editor/assign-reviewer/<int:book_id>/', views.editor_assign_reviewer, name='editor_assign_reviewer'),
+    path('editor/review-decision/<int:book_id>/', views.editor_review_decision, name='editor_review_decision'),
+    path('editor/pending-publication/', views.editor_pending_publication, name='editor_pending_publication'),
+    path('editor/publish/<int:book_id>/', views.editor_publish_book, name='editor_publish_book'),
+    path('editor/reject/<int:book_id>/', views.editor_reject_book, name='editor_reject_book'),
+    path('editor/pending-approval/', views.pending_approval, name='pending_approval'),
+    path('editor/publications/', views.my_publications, name='my_publications'),
 
     # ============================================
     # CHECKER URLS
     # ============================================
-    path('checker/dashboard/', views.checker_dashboard, name='checker_dashboard'),
-    path('checker/accept/<int:assignment_id>/', views.checker_accept_assignment, name='checker_accept_assignment'),
-    path('checker/decline/<int:assignment_id>/', views.checker_decline_assignment, name='checker_decline_assignment'),
-    path('checker/conflict/<int:assignment_id>/', views.checker_conflict_assignment, name='checker_conflict_assignment'),
-    path('checker/submit-review/<int:assignment_id>/', views.checker_submit_review, name='checker_submit_review'),
-    path('checker/process-review/', views.process_checker_review, name='process_checker_review'),
-    path('checker/view/<int:book_id>/', views.view_book_for_review, name='view_book_for_review'),
+    path('reviewer/dashboard/', views.reviewer_dashboard, name='reviewer_dashboard'),
+    path('reviewer/accept/<int:assignment_id>/', views.reviewer_accept_assignment, name='reviewer_accept_assignment'),
+    path('reviewer/decline/<int:assignment_id>/', views.reviewer_decline_assignment, name='reviewer_decline_assignment'),
+    path('reviewer/conflict/<int:assignment_id>/', views.reviewer_conflict_assignment, name='reviewer_conflict_assignment'),
+    path('reviewer/submit-review/<int:assignment_id>/', views.reviewer_submit_review, name='reviewer_submit_review'),
+    path('reviewer/process-review/', views.process_reviewer_review, name='process_reviewer_review'),
+    path('reviewer/view/<int:book_id>/', views.view_book_for_review, name='view_book_for_review'),
 
     # ============================================
     # ADMIN URLS

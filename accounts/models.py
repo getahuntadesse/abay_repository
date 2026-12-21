@@ -9,8 +9,8 @@ class CustomUser(AbstractUser):
     ROLE_CHOICES = (
         ('admin', 'Admin'),
         ('finance', 'Finance'),
-        ('checker', 'Content Checker'),
-        ('maker', 'Content Maker'),
+        ('reviewer', 'Content Reviewer'),
+        ('editor', 'Content Editor'),
         ('author', 'Author'),
         ('client', 'Client'),
     )

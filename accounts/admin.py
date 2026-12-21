@@ -105,7 +105,7 @@ class CustomUserAdmin(UserAdmin):
                 'groups', 
                 'user_permissions'
             ),
-            'description': 'Select the user role. Admin has full access, Maker publishes books, Checker reviews books, Author uploads books, Client reads books.'
+            'description': 'Select the user role. Admin has full access, Editor publishes books, Reviewer reviews books, Author uploads books, Client reads books.'
         }),
         (_('Verification'), {
             'fields': (
@@ -182,8 +182,8 @@ class CustomUserAdmin(UserAdmin):
         'make_active', 
         'make_inactive', 
         'make_admin', 
-        'make_maker', 
-        'make_checker', 
+        'make_editor', 
+        'make_reviewer', 
         'make_author',
         'make_client'
     ]
@@ -205,15 +205,15 @@ class CustomUserAdmin(UserAdmin):
         """Display role with color coded badge"""
         role_colors = {
             'admin': '#dc3545',      # Red
-            'maker': '#0d6efd',      # Blue
-            'checker': '#fd7e14',    # Orange
+            'editor': '#0d6efd',      # Blue
+            'reviewer': '#fd7e14',    # Orange
             'author': '#28a745',     # Green
             'client': '#6c757d',     # Gray
         }
         role_labels = {
             'admin': '👑 Admin',
-            'maker': '🔧 Maker',
-            'checker': '🔍 Checker',
+            'editor': '🔧 Editor',
+            'reviewer': '🔍 Reviewer',
             'author': '✍️ Author',
             'client': '📖 Client',
         }
@@ -295,15 +295,15 @@ class CustomUserAdmin(UserAdmin):
         self.message_user(request, f"{updated} user(s) set to Admin.")
     make_admin.short_description = "👑 Set role to Admin"
     
-    def make_maker(self, request, queryset):
-        updated = queryset.update(role='maker', is_staff=True, is_superuser=False)
-        self.message_user(request, f"{updated} user(s) set to Maker.")
-    make_maker.short_description = "🔧 Set role to Maker"
+    def make_editor(self, request, queryset):
+        updated = queryset.update(role='editor', is_staff=True, is_superuser=False)
+        self.message_user(request, f"{updated} user(s) set to Editor.")
+    make_editor.short_description = "🔧 Set role to Editor"
     
-    def make_checker(self, request, queryset):
-        updated = queryset.update(role='checker', is_staff=True, is_superuser=False)
-        self.message_user(request, f"{updated} user(s) set to Checker.")
-    make_checker.short_description = "🔍 Set role to Checker"
+    def make_reviewer(self, request, queryset):
+        updated = queryset.update(role='reviewer', is_staff=True, is_superuser=False)
+        self.message_user(request, f"{updated} user(s) set to Reviewer.")
+    make_reviewer.short_description = "🔍 Set role to Reviewer"
     
     def make_author(self, request, queryset):
         updated = queryset.update(role='author', is_staff=False, is_superuser=False)
@@ -320,7 +320,7 @@ class CustomUserAdmin(UserAdmin):
         if obj.role == 'admin':
             obj.is_staff = True
             obj.is_superuser = True
-        elif obj.role in ['maker', 'checker']:
+        elif obj.role in ['editor', 'reviewer']:
             obj.is_staff = True
             obj.is_superuser = False
         else:

@@ -58,7 +58,7 @@ class Book(models.Model):
     STATUS_DRAFT = 'draft'
     STATUS_SUBMITTED = 'submitted'
     STATUS_INITIAL_REVIEW = 'initial_review'
-    STATUS_AWAITING_CHECKER = 'awaiting_checker'
+    STATUS_AWAITING_REVIEWER = 'awaiting_reviewer'
     STATUS_UNDER_REVIEW = 'under_review'
     STATUS_REVIEW_COMPLETED = 'review_completed'
     STATUS_REVISION_REQUIRED = 'revision_required'
@@ -74,7 +74,7 @@ class Book(models.Model):
         (STATUS_DRAFT, 'Draft'),
         (STATUS_SUBMITTED, 'Submitted'),
         (STATUS_INITIAL_REVIEW, 'Initial Review'),
-        (STATUS_AWAITING_CHECKER, 'Awaiting Checker'),
+        (STATUS_AWAITING_REVIEWER, 'Awaiting Reviewer'),
         (STATUS_UNDER_REVIEW, 'Under Review'),
         (STATUS_REVIEW_COMPLETED, 'Review Completed'),
         (STATUS_REVISION_REQUIRED, 'Revision Required'),
@@ -123,33 +123,33 @@ class Book(models.Model):
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default=STATUS_DRAFT)
     submitted_at = models.DateTimeField(null=True, blank=True, help_text="When the book was submitted for review")
     published_at = models.DateTimeField(null=True, blank=True)
-    checker_reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewer_reviewed_at = models.DateTimeField(null=True, blank=True)
     
     # Workflow Tracking
     current_version = models.PositiveIntegerField(default=0)
     revision_count = models.PositiveIntegerField(default=0)
     revision_attempts = models.PositiveIntegerField(default=0)
     revision_notes = models.TextField(blank=True)
-    maker_notes = models.TextField(blank=True)
+    editor_notes = models.TextField(blank=True)
     
     # Quality Metrics
-    checker_score = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(10)])
+    reviewer_score = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(10)])
     quality_score = models.FloatField(null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(10)])
     
     # Assignments
-    checker_assigned = models.ForeignKey(
+    reviewer_assigned = models.ForeignKey(
         User, 
         on_delete=models.SET_NULL, 
         null=True, 
         blank=True, 
         related_name='assigned_books'
     )
-    maker_assigned = models.ForeignKey(
+    editor_assigned = models.ForeignKey(
         User, 
         on_delete=models.SET_NULL, 
         null=True, 
         blank=True, 
-        related_name='maker_books'
+        related_name='editor_books'
     )
     
     # Statistics
@@ -245,7 +245,7 @@ class Book(models.Model):
         """Check if a user can edit this book"""
         if not user.is_authenticated:
             return False
-        if user.role in ['admin', 'maker']:
+        if user.role in ['admin', 'editor']:
             return True
         return user == self.author and self.status in [self.STATUS_DRAFT, self.STATUS_SUBMITTED]
 
@@ -281,7 +281,7 @@ class Book(models.Model):
             self.STATUS_DRAFT: {'label': 'Draft', 'color': 'secondary', 'icon': 'fa-pen'},
             self.STATUS_SUBMITTED: {'label': 'Submitted', 'color': 'info', 'icon': 'fa-upload'},
             self.STATUS_INITIAL_REVIEW: {'label': 'Initial Review', 'color': 'warning', 'icon': 'fa-search'},
-            self.STATUS_AWAITING_CHECKER: {'label': 'Awaiting Checker', 'color': 'primary', 'icon': 'fa-user-clock'},
+            self.STATUS_AWAITING_REVIEWER: {'label': 'Awaiting Reviewer', 'color': 'primary', 'icon': 'fa-user-clock'},
             self.STATUS_UNDER_REVIEW: {'label': 'Under Review', 'color': 'info', 'icon': 'fa-spinner'},
             self.STATUS_REVIEW_COMPLETED: {'label': 'Review Completed', 'color': 'success', 'icon': 'fa-check-circle'},
             self.STATUS_REVISION_REQUIRED: {'label': 'Revision Required', 'color': 'danger', 'icon': 'fa-edit'},
@@ -448,7 +448,7 @@ class BookActivityLog(models.Model):
 
 
 class ReviewAssignment(models.Model):
-    """Assignment of a book to a checker for review"""
+    """Assignment of a book to a reviewer for review"""
     
     STATUS_ASSIGNED = 'assigned'
     STATUS_ACCEPTED = 'accepted'
@@ -468,8 +468,8 @@ class ReviewAssignment(models.Model):
     
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='review_assignments')
     book_version = models.ForeignKey(BookVersion, on_delete=models.CASCADE, related_name='review_assignments')
-    checker = models.ForeignKey(User, on_delete=models.CASCADE, related_name='checker_assignments')
-    maker = models.ForeignKey(User, on_delete=models.CASCADE, related_name='maker_assignments')
+    reviewer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='reviewer_assignments')
+    editor = models.ForeignKey(User, on_delete=models.CASCADE, related_name='editor_assignments')
     
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_ASSIGNED)
     assignment_type = models.CharField(max_length=20, default='initial')
@@ -490,34 +490,34 @@ class ReviewAssignment(models.Model):
         db_table = 'review_assignments'
         ordering = ['-assigned_at']
         indexes = [
-            models.Index(fields=['checker', 'status']),
+            models.Index(fields=['reviewer', 'status']),
             models.Index(fields=['book', 'status']),
             models.Index(fields=['due_date']),
         ]
 
     def __str__(self):
-        return f"{self.book.title} - {self.checker.username}"
+        return f"{self.book.title} - {self.reviewer.username}"
 
-    def accept(self, checker):
+    def accept(self, reviewer):
         """Accept the assignment"""
-        if checker != self.checker:
-            raise ValueError("Only the assigned checker can accept this assignment")
+        if reviewer != self.reviewer:
+            raise ValueError("Only the assigned reviewer can accept this assignment")
         self.status = self.STATUS_ACCEPTED
         self.accepted_at = timezone.now()
         self.save()
 
-    def decline(self, checker, reason):
+    def decline(self, reviewer, reason):
         """Decline the assignment"""
-        if checker != self.checker:
-            raise ValueError("Only the assigned checker can decline this assignment")
+        if reviewer != self.reviewer:
+            raise ValueError("Only the assigned reviewer can decline this assignment")
         self.status = self.STATUS_DECLINED
         self.decline_reason = reason
         self.save()
 
-    def declare_conflict(self, checker, reason):
+    def declare_conflict(self, reviewer, reason):
         """Declare conflict of interest"""
-        if checker != self.checker:
-            raise ValueError("Only the assigned checker can declare conflict")
+        if reviewer != self.reviewer:
+            raise ValueError("Only the assigned reviewer can declare conflict")
         self.status = self.STATUS_CONFLICT
         self.conflict_reason = reason
         self.save()
@@ -537,8 +537,8 @@ class ReviewAssignment(models.Model):
         return False
 
 
-class CheckerReview(models.Model):
-    """Review submitted by a checker"""
+class ReviewerReview(models.Model):
+    """Review submitted by a reviewer"""
     
     RECOMMENDATION_ACCEPT = 'accept'
     RECOMMENDATION_MAJOR_REVISION = 'major_revision'
@@ -555,9 +555,9 @@ class CheckerReview(models.Model):
     )
     
     assignment = models.ForeignKey(ReviewAssignment, on_delete=models.CASCADE, related_name='reviews', null=True, blank=True)
-    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='checker_reviews')
-    book_version = models.ForeignKey(BookVersion, on_delete=models.CASCADE, related_name='checker_reviews', null=True)
-    checker = models.ForeignKey(User, on_delete=models.CASCADE, related_name='checker_reviews')
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='reviewer_reviews')
+    book_version = models.ForeignKey(BookVersion, on_delete=models.CASCADE, related_name='reviewer_reviews', null=True)
+    reviewer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='reviewer_reviews')
     
     # Review scores (0-10 scale, stored as integers)
     content_quality = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -591,13 +591,13 @@ class CheckerReview(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'checker_reviews'
-        db_table = 'checker_reviews'
+        db_table = 'reviewer_reviews'
+        db_table = 'reviewer_reviews'
         ordering = ['-submitted_at']
-        unique_together = ['assignment', 'checker']
+        unique_together = ['assignment', 'reviewer']
 
     def __str__(self):
-        return f"Review by {self.checker.username} - {self.book.title}"
+        return f"Review by {self.reviewer.username} - {self.book.title}"
 
     def submit(self):
         """Submit the review"""
@@ -614,8 +614,8 @@ class CheckerReview(models.Model):
         elif self.recommendation == self.RECOMMENDATION_REJECT:
             self.book.status = Book.STATUS_REJECTED
         
-        self.book.checker_score = self.overall_score
-        self.book.checker_reviewed_at = timezone.now()
+        self.book.reviewer_score = self.overall_score
+        self.book.reviewer_reviewed_at = timezone.now()
         self.book.save()
         
         # Update assignment if exists
@@ -624,18 +624,18 @@ class CheckerReview(models.Model):
 
 
 class RevisionRequest(models.Model):
-    """Request for revision from maker to author"""
+    """Request for revision from editor to author"""
     
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='revision_requests')
     requested_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name='revision_requests_made')
     
     required_changes = models.TextField()
     reviewer_comments = models.TextField(blank=True)
-    maker_instructions = models.TextField(blank=True)
+    editor_instructions = models.TextField(blank=True)
     
     revision_deadline = models.DateTimeField(null=True, blank=True)
     re_review_required = models.BooleanField(default=False)
-    re_review_checkers = models.ManyToManyField(User, blank=True, related_name='re_review_assignments')
+    re_review_reviewers = models.ManyToManyField(User, blank=True, related_name='re_review_assignments')
     
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -651,7 +651,7 @@ class RevisionRequest(models.Model):
 
 
 class EditorialDecision(models.Model):
-    """Final editorial decision by maker"""
+    """Final editorial decision by editor"""
     
     DECISION_ACCEPT = 'accept'
     DECISION_REJECT = 'reject'
@@ -666,7 +666,7 @@ class EditorialDecision(models.Model):
     )
     
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='editorial_decisions')
-    maker = models.ForeignKey(User, on_delete=models.CASCADE, related_name='editorial_decisions')
+    editor = models.ForeignKey(User, on_delete=models.CASCADE, related_name='editorial_decisions')
     
     decision = models.CharField(max_length=20, choices=DECISION_CHOICES)
     comment = models.TextField(blank=True)
@@ -709,7 +709,7 @@ class BookNotification(models.Model):
     
     NOTIFICATION_TYPES = (
         ('new_submission', 'New Submission'),
-        ('checker_assigned', 'Checker Assigned'),
+        ('reviewer_assigned', 'Reviewer Assigned'),
         ('review_completed', 'Review Completed'),
         ('book_accepted', 'Book Accepted'),
         ('book_rejected', 'Book Rejected'),

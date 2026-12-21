@@ -481,7 +481,7 @@
                                     <span class="badge-status badge-published">Published</span>
                                 {% elif book.status == 'draft' %}
                                     <span class="badge-status badge-draft">Draft</span>
-                                {% elif book.status == 'under_review' or book.status == 'awaiting_checker' %}
+                                {% elif book.status == 'under_review' or book.status == 'awaiting_reviewer' %}
                                     <span class="badge-status badge-pending">Under Review</span>
                                 {% elif book.status == 'rejected' %}
                                     <span class="badge-status badge-rejected">Rejected</span>

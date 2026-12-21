@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Assign Checker — {{ book.title }} | Abay Repository{% endblock %}
+{% block title %}Assign Reviewer — {{ book.title }} | Abay Repository{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -50,7 +50,7 @@
         box-shadow: 0 5px 20px rgba(0,0,0,0.08);
     }
 
-    .checker-card {
+    .reviewer-card {
         border: 2px solid #e9ecef;
         border-radius: 12px;
         padding: 1rem 1.25rem;
@@ -61,8 +61,8 @@
         align-items: center;
         gap: 1rem;
     }
-    .checker-card:hover { border-color: var(--primary-gold); background: rgba(218,165,32,0.04); }
-    .checker-card.selected { border-color: var(--primary-gold); background: rgba(218,165,32,0.08); }
+    .reviewer-card:hover { border-color: var(--primary-gold); background: rgba(218,165,32,0.04); }
+    .reviewer-card.selected { border-color: var(--primary-gold); background: rgba(218,165,32,0.08); }
 
     .workload-pill {
         display: inline-block;
@@ -123,12 +123,12 @@
             <div class="col-md-8">
                 <h1 class="mb-1">
                     <i class="fas fa-user-check me-2" style="color: var(--primary-gold);"></i>
-                    Assign Checker
+                    Assign Reviewer
                 </h1>
-                <p class="mb-0 opacity-75">Select a quality checker and set a review deadline.</p>
+                <p class="mb-0 opacity-75">Select a quality reviewer and set a review deadline.</p>
             </div>
             <div class="col-md-4 text-md-end mt-3 mt-md-0">
-                <a href="{% url 'books:maker_dashboard' %}" class="btn btn-outline-gold">
+                <a href="{% url 'books:editor_dashboard' %}" class="btn btn-outline-gold">
                     <i class="fas fa-arrow-left me-2"></i> Back to Dashboard
                 </a>
             </div>
@@ -159,10 +159,10 @@
                 </div>
             </div>
 
-            {% if not checkers %}
+            {% if not reviewers %}
             <div class="alert alert-warning rounded-3">
                 <i class="fas fa-exclamation-triangle me-2"></i>
-                <strong>No checkers available.</strong> Please ensure active checker accounts exist before assigning.
+                <strong>No reviewers available.</strong> Please ensure active reviewer accounts exist before assigning.
             </div>
             {% endif %}
         </div>
@@ -178,38 +178,38 @@
                 <form method="POST" id="assignForm">
                     {% csrf_token %}
 
-                    <!-- Checker selection -->
+                    <!-- Reviewer selection -->
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Select Checker <span class="text-danger">*</span></label>
-                        <p class="text-muted small mb-3">Checkers are ordered by current workload (lightest first).</p>
+                        <label class="form-label fw-semibold">Select Reviewer <span class="text-danger">*</span></label>
+                        <p class="text-muted small mb-3">Reviewers are ordered by current workload (lightest first).</p>
 
-                        <input type="hidden" name="checker_id" id="selectedChecker" required>
+                        <input type="hidden" name="reviewer_id" id="selectedReviewer" required>
 
-                        {% for checker in checkers %}
-                        <div class="checker-card" id="checker-{{ checker.id }}" onclick="selectChecker({{ checker.id }}, '{{ checker.full_name|default:checker.username }}')">
+                        {% for reviewer in reviewers %}
+                        <div class="reviewer-card" id="reviewer-{{ reviewer.id }}" onclick="selectReviewer({{ reviewer.id }}, '{{ reviewer.full_name|default:reviewer.username }}')">
                             <div class="flex-shrink-0">
                                 <div style="width:45px;height:45px;border-radius:50%;background:linear-gradient(135deg,#1A1A1A,#2C2C2C);display:flex;align-items:center;justify-content:center;color:var(--primary-gold);font-weight:700;">
-                                    {{ checker.full_name|default:checker.username|first|upper }}
+                                    {{ reviewer.full_name|default:reviewer.username|first|upper }}
                                 </div>
                             </div>
                             <div class="flex-grow-1">
                                 <div class="d-flex justify-content-between align-items-center">
-                                    <strong>{{ checker.full_name|default:checker.username }}</strong>
-                                    {% if checker.active_assignments == 0 %}
-                                        <span class="workload-pill workload-low">Free ({{ checker.active_assignments }} active)</span>
-                                    {% elif checker.active_assignments <= 2 %}
-                                        <span class="workload-pill workload-medium">{{ checker.active_assignments }} active</span>
+                                    <strong>{{ reviewer.full_name|default:reviewer.username }}</strong>
+                                    {% if reviewer.active_assignments == 0 %}
+                                        <span class="workload-pill workload-low">Free ({{ reviewer.active_assignments }} active)</span>
+                                    {% elif reviewer.active_assignments <= 2 %}
+                                        <span class="workload-pill workload-medium">{{ reviewer.active_assignments }} active</span>
                                     {% else %}
-                                        <span class="workload-pill workload-high">{{ checker.active_assignments }} active — busy</span>
+                                        <span class="workload-pill workload-high">{{ reviewer.active_assignments }} active — busy</span>
                                     {% endif %}
                                 </div>
-                                <small class="text-muted">{{ checker.email }}</small>
+                                <small class="text-muted">{{ reviewer.email }}</small>
                             </div>
                         </div>
                         {% empty %}
                         <div class="text-center py-4 text-muted">
                             <i class="fas fa-user-slash fa-2x mb-2 d-block"></i>
-                            No active checkers found.
+                            No active reviewers found.
                         </div>
                         {% endfor %}
                     </div>
@@ -225,25 +225,25 @@
                                name="due_date"
                                required
                                min="{{ today_min }}">
-                        <div class="form-text">Set a realistic deadline. The checker will be notified about overdue reviews.</div>
+                        <div class="form-text">Set a realistic deadline. The reviewer will be notified about overdue reviews.</div>
                     </div>
 
                     <!-- Instructions -->
                     <div class="mb-4">
-                        <label for="instructions" class="form-label fw-semibold">Instructions for Checker</label>
+                        <label for="instructions" class="form-label fw-semibold">Instructions for Reviewer</label>
                         <textarea class="form-control"
                                   id="instructions"
                                   name="instructions"
                                   rows="4"
-                                  placeholder="Any specific aspects to focus on, known issues, or context the checker should know…"></textarea>
+                                  placeholder="Any specific aspects to focus on, known issues, or context the reviewer should know…"></textarea>
                     </div>
 
                     <!-- Submit -->
                     <div class="d-flex gap-3">
-                        <button type="submit" class="btn btn-gold" id="submitBtn" {% if not checkers %}disabled{% endif %}>
-                            <i class="fas fa-user-plus me-2"></i>Assign Checker
+                        <button type="submit" class="btn btn-gold" id="submitBtn" {% if not reviewers %}disabled{% endif %}>
+                            <i class="fas fa-user-plus me-2"></i>Assign Reviewer
                         </button>
-                        <a href="{% url 'books:maker_dashboard' %}" class="btn btn-outline-gold">
+                        <a href="{% url 'books:editor_dashboard' %}" class="btn btn-outline-gold">
                             <i class="fas fa-times me-2"></i>Cancel
                         </a>
                     </div>
@@ -256,19 +256,19 @@
 
 {% block extra_js %}
 <script>
-function selectChecker(id, name) {
+function selectReviewer(id, name) {
     // Clear all selections
-    document.querySelectorAll('.checker-card').forEach(el => el.classList.remove('selected'));
+    document.querySelectorAll('.reviewer-card').forEach(el => el.classList.remove('selected'));
     // Mark selected
-    document.getElementById('checker-' + id).classList.add('selected');
+    document.getElementById('reviewer-' + id).classList.add('selected');
     // Set hidden input
-    document.getElementById('selectedChecker').value = id;
+    document.getElementById('selectedReviewer').value = id;
 }
 
 document.getElementById('assignForm').addEventListener('submit', function(e) {
-    if (!document.getElementById('selectedChecker').value) {
+    if (!document.getElementById('selectedReviewer').value) {
         e.preventDefault();
-        alert('Please select a checker before submitting.');
+        alert('Please select a reviewer before submitting.');
     }
 });
 

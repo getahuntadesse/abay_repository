@@ -2,7 +2,7 @@
 {% load static %}
 {% load humanize %}
 
-{% block title %}Maker Dashboard | Abay Repository{% endblock %}
+{% block title %}Editor Dashboard | Abay Repository{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -127,7 +127,7 @@
     .status-draft { background: #6c757d; color: white; }
     .status-submitted { background: var(--info-blue); color: white; }
     .status-initial_review { background: var(--warning-yellow); color: var(--primary-darker); }
-    .status-awaiting_checker { background: var(--purple); color: white; }
+    .status-awaiting_reviewer { background: var(--purple); color: white; }
     .status-under_review { background: var(--info-blue); color: white; }
     .status-review_completed { background: var(--success-green); color: white; }
     .status-revision_required { background: #fd7e14; color: white; }
@@ -291,7 +291,7 @@
             <div class="col-md-8">
                 <h1 class="mb-2">
                     <i class="fas fa-tools me-2" style="color: var(--primary-gold);"></i>
-                    Maker Dashboard
+                    Editor Dashboard
                 </h1>
                 <p class="mb-0 opacity-75">
                     <i class="fas fa-check-double me-2"></i>
@@ -301,7 +301,7 @@
                 <div class="mt-2">
                     <span class="badge bg-info me-1">{{ submitted_books|default:0 }} Submitted</span>
                     <span class="badge bg-warning text-dark me-1">{{ pending_initial|default:0 }} Initial Review</span>
-                    <span class="badge bg-purple me-1">{{ awaiting_checker|default:0 }} Awaiting Checker</span>
+                    <span class="badge bg-purple me-1">{{ awaiting_reviewer|default:0 }} Awaiting Reviewer</span>
                     <span class="badge bg-success me-1">{{ review_completed|default:0 }} Review Completed</span>
                     <span class="badge bg-danger">{{ overdue_reviews|default:0 }} Overdue</span>
                 </div>
@@ -378,11 +378,11 @@
                 </div>
                 <div class="col-md-3">
                     <div class="workflow-step">
-                        <span class="step-icon {% if awaiting_checker > 0 %}active{% else %}pending{% endif %}">
+                        <span class="step-icon {% if awaiting_reviewer > 0 %}active{% else %}pending{% endif %}">
                             <i class="fas fa-user-clock"></i>
                         </span>
-                        <span class="step-label {% if awaiting_checker > 0 %}active{% else %}pending{% endif %}">
-                            Awaiting Checker ({{ awaiting_checker|default:0 }})
+                        <span class="step-label {% if awaiting_reviewer > 0 %}active{% else %}pending{% endif %}">
+                            Awaiting Reviewer ({{ awaiting_reviewer|default:0 }})
                         </span>
                     </div>
                 </div>
@@ -443,7 +443,7 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- NEW SUBMISSIONS — Awaiting Maker Initial Review              -->
+    <!-- NEW SUBMISSIONS — Awaiting Editor Initial Review              -->
     <!-- ============================================================ -->
     <div class="card shadow-sm mb-4 border-start border-4 border-info" id="new-submissions">
         <div class="card-header d-flex justify-content-between align-items-center">
@@ -454,7 +454,7 @@
                     <span class="badge bg-danger ms-2">{{ new_submissions_count }} Urgent</span>
                 {% endif %}
             </h5>
-            <small class="text-muted">Step 1: Review completeness before assigning checkers</small>
+            <small class="text-muted">Step 1: Review completeness before assigning reviewers</small>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -509,7 +509,7 @@
                                 <a href="{% url 'books:detail' book.id %}" class="btn btn-sm btn-outline-gold" title="View manuscript">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <a href="{% url 'books:maker_initial_review' book.id %}" class="btn btn-sm btn-gold" title="Perform initial review">
+                                <a href="{% url 'books:editor_initial_review' book.id %}" class="btn btn-sm btn-gold" title="Perform initial review">
                                     <i class="fas fa-clipboard-check me-1"></i> Review
                                 </a>
                             </td>
@@ -536,14 +536,14 @@
         <div class="card-header d-flex justify-content-between align-items-center">
             <h5 class="mb-0">
                 <i class="fas fa-user-clock me-2" style="color: var(--purple);"></i>
-                Books Needing Checker Assignment
-                {% with total=awaiting_checker_books.count|add:pending_review_books.count %}
+                Books Needing Reviewer Assignment
+                {% with total=awaiting_reviewer_books.count|add:pending_review_books.count %}
                     {% if total > 0 %}
                         <span class="badge bg-purple ms-2">{{ total }}</span>
                     {% endif %}
                 {% endwith %}
             </h5>
-            <small class="text-muted">Step 2: Assign to quality checker</small>
+            <small class="text-muted">Step 2: Assign to quality reviewer</small>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -559,8 +559,8 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <!-- Show books that are awaiting checker (ready for assignment) -->
-                        {% for book in awaiting_checker_books %}
+                        <!-- Show books that are awaiting reviewer (ready for assignment) -->
+                        {% for book in awaiting_reviewer_books %}
                         <tr class="table-row-highlight">
                             <td>
                                 <strong>{{ book.title|truncatechars:50 }}</strong>
@@ -570,8 +570,8 @@
                             <td>{{ book.author.display_name }}</td>
                             <td>{{ book.genre.name|default:"Uncategorized" }}</td>
                             <td>
-                                <span class="status-badge status-awaiting_checker">
-                                    Awaiting Checker
+                                <span class="status-badge status-awaiting_reviewer">
+                                    Awaiting Reviewer
                                 </span>
                             </td>
                             <td>
@@ -582,13 +582,13 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <a href="{% url 'books:maker_assign_checker' book.id %}" class="assign-btn">
-                                    <i class="fas fa-user-plus me-1"></i> Assign Checker
+                                <a href="{% url 'books:editor_assign_reviewer' book.id %}" class="assign-btn">
+                                    <i class="fas fa-user-plus me-1"></i> Assign Reviewer
                                 </a>
                             </td>
                         </tr>
                         {% empty %}
-                            <!-- Show submitted/initial_review books if no awaiting_checker -->
+                            <!-- Show submitted/initial_review books if no awaiting_reviewer -->
                             {% for book in pending_review_books %}
                             <tr>
                                 <td>
@@ -611,8 +611,8 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    <a href="{% url 'books:maker_assign_checker' book.id %}" class="assign-btn">
-                                        <i class="fas fa-user-plus me-1"></i> Assign Checker
+                                    <a href="{% url 'books:editor_assign_reviewer' book.id %}" class="assign-btn">
+                                        <i class="fas fa-user-plus me-1"></i> Assign Reviewer
                                     </a>
                                 </td>
                             </tr>
@@ -620,7 +620,7 @@
                             <tr>
                                 <td colspan="6" class="text-center py-4 text-muted">
                                     <i class="fas fa-check-circle fa-2x d-block mb-2 text-success"></i>
-                                    All books have been assigned to checkers
+                                    All books have been assigned to reviewers
                                 </td>
                             </tr>
                             {% endfor %}
@@ -641,7 +641,7 @@
                 <i class="fas fa-spinner fa-spin me-2" style="color: var(--info-blue);"></i>
                 Books Under Review ({{ under_review|default:0 }})
             </h5>
-            <small class="text-muted">Step 3: Checkers are reviewing these books</small>
+            <small class="text-muted">Step 3: Reviewers are reviewing these books</small>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -650,7 +650,7 @@
                         <tr>
                             <th>Title</th>
                             <th>Author</th>
-                            <th>Checker</th>
+                            <th>Reviewer</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
@@ -665,8 +665,8 @@
                             </td>
                             <td>{{ book.author.display_name }}</td>
                             <td>
-                                {% if book.checker_assigned %}
-                                    {{ book.checker_assigned.display_name }}
+                                {% if book.reviewer_assigned %}
+                                    {{ book.reviewer_assigned.display_name }}
                                 {% else %}
                                     <span class="text-muted">Not assigned</span>
                                 {% endif %}
@@ -699,7 +699,7 @@
                 <i class="fas fa-clock me-2" style="color: var(--primary-gold);"></i>
                 Books Pending Approval ({{ pending_count|default:0 }})
             </h5>
-            <small class="text-muted">Step 4: Review checker feedback and approve</small>
+            <small class="text-muted">Step 4: Review reviewer feedback and approve</small>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -726,20 +726,20 @@
                             <td>{{ book.author.display_name }}</td>
                             <td>{{ book.genre.name|default:"Uncategorized" }}</td>
                             <td>
-                                {% if book.checker_score %}
-                                    <span class="badge {% if book.checker_score >= 7 %}bg-success{% else %}bg-warning text-dark{% endif %}">
-                                        {{ book.checker_score|floatformat:1 }}/10
+                                {% if book.reviewer_score %}
+                                    <span class="badge {% if book.reviewer_score >= 7 %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                                        {{ book.reviewer_score|floatformat:1 }}/10
                                     </span>
                                 {% else %}
                                     <span class="text-muted">Pending</span>
                                 {% endif %}
                             </td>
                             <td>
-                                {{ book.checker_reviews.count }} review(s)
+                                {{ book.reviewer_reviews.count }} review(s)
                             </td>
                             <td>
-                                {% if book.checker_reviewed_at %}
-                                    {{ book.checker_reviewed_at|date:"M d, Y" }}
+                                {% if book.reviewer_reviewed_at %}
+                                    {{ book.reviewer_reviewed_at|date:"M d, Y" }}
                                 {% else %}
                                     {{ book.created_at|date:"M d, Y" }}
                                 {% endif %}
@@ -748,10 +748,10 @@
                                 <a href="{% url 'books:detail' book.id %}" class="btn btn-sm btn-outline-gold" title="View Details">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <a href="{% url 'books:maker_publish_book' book.id %}" class="publish-btn" title="Publish Book">
+                                <a href="{% url 'books:editor_publish_book' book.id %}" class="publish-btn" title="Publish Book">
                                     <i class="fas fa-check-circle"></i> Publish
                                 </a>
-                                <a href="{% url 'books:maker_reject_book' book.id %}" class="reject-btn" title="Reject or Send for Revision">
+                                <a href="{% url 'books:editor_reject_book' book.id %}" class="reject-btn" title="Reject or Send for Revision">
                                     <i class="fas fa-times-circle"></i> Reject
                                 </a>
                             </td>
@@ -804,9 +804,9 @@
                                 <small class="text-muted">ISBN: {{ book.isbn|default:"N/A" }}</small>
                             </td>
                             <td>{{ book.author.display_name }}</td>
-                            <td>{{ book.checker_reviews.count }}</td>
+                            <td>{{ book.reviewer_reviews.count }}</td>
                             <td>
-                                {% for review in book.checker_reviews.all|slice:":3" %}
+                                {% for review in book.reviewer_reviews.all|slice:":3" %}
                                     <span class="badge 
                                         {% if review.recommendation == 'accept' %}bg-success
                                         {% elif review.recommendation == 'reject' %}bg-danger
@@ -814,12 +814,12 @@
                                         {{ review.get_recommendation_display }}
                                     </span>
                                 {% endfor %}
-                                {% if book.checker_reviews.count > 3 %}
-                                    <span class="badge bg-secondary">+{{ book.checker_reviews.count|add:"-3" }}</span>
+                                {% if book.reviewer_reviews.count > 3 %}
+                                    <span class="badge bg-secondary">+{{ book.reviewer_reviews.count|add:"-3" }}</span>
                                 {% endif %}
                             </td>
                             <td>
-                                <a href="{% url 'books:maker_review_decision' book.id %}" class="btn btn-sm btn-gold">
+                                <a href="{% url 'books:editor_review_decision' book.id %}" class="btn btn-sm btn-gold">
                                     <i class="fas fa-gavel me-1"></i> Make Decision
                                 </a>
                             </td>
@@ -888,13 +888,13 @@
     <!-- ============================================================ -->
     <div class="card shadow-sm mt-4">
         <div class="card-body">
-            <h6><i class="fas fa-info-circle me-2" style="color: var(--primary-gold);"></i>Maker Responsibilities</h6>
+            <h6><i class="fas fa-info-circle me-2" style="color: var(--primary-gold);"></i>Editor Responsibilities</h6>
             <div class="row">
                 <div class="col-md-4">
                     <ul class="list-unstyled small">
                         <li><i class="fas fa-check-circle text-success me-1"></i> Review new submissions</li>
-                        <li><i class="fas fa-check-circle text-success me-1"></i> Assign checkers</li>
-                        <li><i class="fas fa-check-circle text-success me-1"></i> Review checker feedback</li>
+                        <li><i class="fas fa-check-circle text-success me-1"></i> Assign reviewers</li>
+                        <li><i class="fas fa-check-circle text-success me-1"></i> Review reviewer feedback</li>
                     </ul>
                 </div>
                 <div class="col-md-4">
@@ -906,7 +906,7 @@
                 </div>
                 <div class="col-md-4">
                     <ul class="list-unstyled small">
-                        <li><i class="fas fa-check-circle text-success me-1"></i> Manage checker workload</li>
+                        <li><i class="fas fa-check-circle text-success me-1"></i> Manage reviewer workload</li>
                         <li><i class="fas fa-check-circle text-success me-1"></i> Resolve conflicts</li>
                         <li><i class="fas fa-check-circle text-success me-1"></i> Maintain quality standards</li>
                     </ul>

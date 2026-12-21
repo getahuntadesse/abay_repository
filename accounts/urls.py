@@ -73,8 +73,8 @@ urlpatterns = [
     path('dashboard/admin/', views.admin_dashboard, name='admin_dashboard'),
     path('dashboard/finance/', views.finance_dashboard, name='finance_dashboard'),
     path('dashboard/author/', views.author_dashboard, name='author_dashboard'),
-    path('dashboard/checker/', views.checker_dashboard, name='checker_dashboard'),
-    path('dashboard/maker/', views.maker_dashboard, name='maker_dashboard'),
+    path('dashboard/reviewer/', views.reviewer_dashboard, name='reviewer_dashboard'),
+    path('dashboard/editor/', views.editor_dashboard, name='editor_dashboard'),
     path('dashboard/client/', views.client_dashboard, name='client_dashboard'),
 
     # ============================================

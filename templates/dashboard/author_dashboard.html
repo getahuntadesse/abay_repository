@@ -85,7 +85,7 @@
     .status-draft { background: #6c757d; color: white; }
     .status-submitted { background: #17a2b8; color: white; }
     .status-initial_review { background: #ffc107; color: #1A1A1A; }
-    .status-awaiting_checker { background: #6f42c1; color: white; }
+    .status-awaiting_reviewer { background: #6f42c1; color: white; }
     .status-under_review { background: #17a2b8; color: white; }
     .status-review_completed { background: #28a745; color: white; }
     .status-revision_required { background: #fd7e14; color: white; }
@@ -438,8 +438,8 @@
                                             </div>
                                         </td>
                                         <td>
-                                            {% if book.checker_score %}
-                                                <span class="badge bg-warning text-dark">{{ book.checker_score|floatformat:1 }}/10</span>
+                                            {% if book.reviewer_score %}
+                                                <span class="badge bg-warning text-dark">{{ book.reviewer_score|floatformat:1 }}/10</span>
                                             {% else %}
                                                 <span class="text-muted">Pending</span>
                                             {% endif %}
@@ -510,13 +510,13 @@
                                     {{ book.downloads_count|default:0|intcomma }}
                                 </td>
                                 <td>
-                                    {% if book.checker_score %}
+                                    {% if book.reviewer_score %}
                                         <span class="
-                                            {% if book.checker_score >= 7 %}text-success
-                                            {% elif book.checker_score >= 5 %}text-warning
+                                            {% if book.reviewer_score >= 7 %}text-success
+                                            {% elif book.reviewer_score >= 5 %}text-warning
                                             {% else %}text-danger{% endif %}">
                                             <i class="fas fa-star me-1"></i>
-                                            {{ book.checker_score|floatformat:1 }}/10
+                                            {{ book.reviewer_score|floatformat:1 }}/10
                                         </span>
                                     {% elif book.status == 'submitted' or book.status == 'initial_review' %}
                                         <span class="text-muted">
@@ -526,9 +526,9 @@
                                         <span class="text-info">
                                             <i class="fas fa-spinner fa-spin me-1"></i> In Progress
                                         </span>
-                                    {% elif book.status == 'awaiting_checker' %}
+                                    {% elif book.status == 'awaiting_reviewer' %}
                                         <span class="text-primary">
-                                            <i class="fas fa-user-clock me-1"></i> Awaiting Checker
+                                            <i class="fas fa-user-clock me-1"></i> Awaiting Reviewer
                                         </span>
                                     {% else %}
                                         <span class="text-muted">

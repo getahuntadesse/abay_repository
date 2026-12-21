@@ -11,12 +11,12 @@ def dashboard_redirect(request):
         return redirect('dashboard:admin_dashboard')
     elif user.role == 'author':
         return redirect('dashboard:author_dashboard')
-    elif user.role == 'checker':
-        # Canonical checker dashboard lives in books app (has full context)
-        return redirect('books:checker_dashboard')
-    elif user.role == 'maker':
-        # Canonical maker dashboard lives in books app (has full context)
-        return redirect('books:maker_dashboard')
+    elif user.role == 'reviewer':
+        # Canonical reviewer dashboard lives in books app (has full context)
+        return redirect('books:reviewer_dashboard')
+    elif user.role == 'editor':
+        # Canonical editor dashboard lives in books app (has full context)
+        return redirect('books:editor_dashboard')
     elif user.role == 'finance':
         return redirect('accounts:finance_dashboard')
     else:
@@ -51,20 +51,20 @@ def client_dashboard(request):
 
 
 @login_required
-def checker_dashboard(request):
-    """Checker Dashboard — delegates to the canonical books:checker_dashboard view."""
-    if request.user.role != 'checker':
+def reviewer_dashboard(request):
+    """Reviewer Dashboard — delegates to the canonical books:reviewer_dashboard view."""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('dashboard:redirect')
     # Redirect to books app which renders the template with full context
-    return redirect('books:checker_dashboard')
+    return redirect('books:reviewer_dashboard')
 
 
 @login_required
-def maker_dashboard(request):
-    """Maker Dashboard — delegates to the canonical books:maker_dashboard view."""
-    if request.user.role != 'maker':
+def editor_dashboard(request):
+    """Editor Dashboard — delegates to the canonical books:editor_dashboard view."""
+    if request.user.role != 'editor':
         messages.error(request, 'Access denied.')
         return redirect('dashboard:redirect')
     # Redirect to books app which renders the template with full context
-    return redirect('books:maker_dashboard')
+    return redirect('books:editor_dashboard')

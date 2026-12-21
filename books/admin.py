@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.utils import timezone
 from .models import (
-    Book, Genre, BookVersion, ReviewAssignment, CheckerReview,
+    Book, Genre, BookVersion, ReviewAssignment, ReviewerReview,
     RevisionRequest, AuthorResponse, EditorialDecision, PublicationRecord,
     BookActivityLog, BookNotification, BookEmailEvent, Wishlist, BookReview
 )
@@ -31,9 +31,9 @@ class BookAdmin(admin.ModelAdmin):
     ]
     readonly_fields = [
         'created_at', 'updated_at', 'submitted_at', 'published_at',
-        'checker_reviewed_at', 'current_version', 'revision_count'
+        'reviewer_reviewed_at', 'current_version', 'revision_count'
     ]
-    raw_id_fields = ['author', 'genre', 'checker_assigned', 'maker_assigned']
+    raw_id_fields = ['author', 'genre', 'reviewer_assigned', 'editor_assigned']
     fieldsets = (
         ('Book Information', {
             'fields': (
@@ -53,12 +53,12 @@ class BookAdmin(admin.ModelAdmin):
         }),
         ('Workflow', {
             'fields': (
-                'checker_assigned', 'maker_assigned', 'checker_reviewed_at',
+                'reviewer_assigned', 'editor_assigned', 'reviewer_reviewed_at',
                 'submitted_at', 'published_at'
             )
         }),
         ('Quality Scores', {
-            'fields': ('checker_score', 'quality_score')
+            'fields': ('reviewer_score', 'quality_score')
         }),
         ('Revision', {
             'fields': ('revision_notes', 'revision_attempts')
@@ -78,7 +78,7 @@ class BookAdmin(admin.ModelAdmin):
             'draft': '#6c757d',
             'submitted': '#17a2b8',
             'initial_review': '#ffc107',
-            'awaiting_checker': '#6f42c1',
+            'awaiting_reviewer': '#6f42c1',
             'under_review': '#17a2b8',
             'review_completed': '#28a745',
             'revision_required': '#fd7e14',
@@ -129,12 +129,12 @@ class BookVersionAdmin(admin.ModelAdmin):
 @admin.register(ReviewAssignment)
 class ReviewAssignmentAdmin(admin.ModelAdmin):
     list_display = [
-        'id', 'book', 'checker', 'maker', 'status_badge', 
+        'id', 'book', 'reviewer', 'editor', 'status_badge', 
         'assigned_at', 'due_date', 'is_overdue'
     ]
     list_filter = ['status', 'assignment_type', 'assigned_at', 'due_date']
-    search_fields = ['book__title', 'checker__full_name', 'maker__full_name']
-    raw_id_fields = ['book', 'book_version', 'checker', 'maker']
+    search_fields = ['book__title', 'reviewer__full_name', 'editor__full_name']
+    raw_id_fields = ['book', 'book_version', 'reviewer', 'editor']
     readonly_fields = ['assigned_at', 'accepted_at', 'completed_at']
     
     def status_badge(self, obj):
@@ -156,15 +156,15 @@ class ReviewAssignmentAdmin(admin.ModelAdmin):
     status_badge.short_description = 'Status'
 
 
-@admin.register(CheckerReview)
-class CheckerReviewAdmin(admin.ModelAdmin):
+@admin.register(ReviewerReview)
+class ReviewerReviewAdmin(admin.ModelAdmin):
     list_display = [
-        'id', 'book', 'checker', 'recommendation_badge', 
+        'id', 'book', 'reviewer', 'recommendation_badge', 
         'overall_score', 'is_submitted', 'submitted_at'
     ]
     list_filter = ['recommendation', 'is_submitted', 'has_conflict', 'submitted_at']
-    search_fields = ['book__title', 'checker__full_name', 'overall_comment']
-    raw_id_fields = ['assignment', 'book', 'book_version', 'checker']
+    search_fields = ['book__title', 'reviewer__full_name', 'overall_comment']
+    raw_id_fields = ['assignment', 'book', 'book_version', 'reviewer']
     readonly_fields = ['created_at', 'updated_at', 'submitted_at']
     
     def recommendation_badge(self, obj):
@@ -192,7 +192,7 @@ class RevisionRequestAdmin(admin.ModelAdmin):
     search_fields = ['book__title', 'requested_by__full_name', 'required_changes']
     raw_id_fields = ['book', 'requested_by']
     readonly_fields = ['created_at', 'completed_at']
-    filter_horizontal = ['re_review_checkers']
+    filter_horizontal = ['re_review_reviewers']
 
 
 @admin.register(AuthorResponse)
@@ -206,10 +206,10 @@ class AuthorResponseAdmin(admin.ModelAdmin):
 
 @admin.register(EditorialDecision)
 class EditorialDecisionAdmin(admin.ModelAdmin):
-    list_display = ['id', 'book', 'maker', 'decision_badge', 'created_at']
+    list_display = ['id', 'book', 'editor', 'decision_badge', 'created_at']
     list_filter = ['decision', 'created_at']
-    search_fields = ['book__title', 'maker__full_name', 'comment']
-    raw_id_fields = ['book', 'maker']
+    search_fields = ['book__title', 'editor__full_name', 'comment']
+    raw_id_fields = ['book', 'editor']
     readonly_fields = ['created_at', 'approved_at']
     
     def decision_badge(self, obj):

@@ -39,8 +39,8 @@ def admin_analytics(request):
         total_users = CustomUser.objects.count()
         total_authors = CustomUser.objects.filter(role='author').count()
         total_readers = CustomUser.objects.filter(role='client').count()
-        total_checkers = CustomUser.objects.filter(role='checker').count()
-        total_makers = CustomUser.objects.filter(role='maker').count()
+        total_reviewers = CustomUser.objects.filter(role='reviewer').count()
+        total_editors = CustomUser.objects.filter(role='editor').count()
         total_admins = CustomUser.objects.filter(role='admin').count()
         
         # New users this month
@@ -169,14 +169,14 @@ def admin_analytics(request):
         
         # Review Statistics
         total_reviews = 0
-        avg_checker_score = 0
+        avg_reviewer_score = 0
         try:
             from reviews.models import QualityReview
             total_reviews = QualityReview.objects.count()
-            avg_checker_score = QualityReview.objects.filter(
-                review_type='checker'
+            avg_reviewer_score = QualityReview.objects.filter(
+                review_type='reviewer'
             ).aggregate(avg=Avg('overall_score'))['avg'] or 0
-            avg_checker_score = round(avg_checker_score, 1)
+            avg_reviewer_score = round(avg_reviewer_score, 1)
         except Exception as e:
             logger.warning(f"Could not fetch review stats: {str(e)}")
         
@@ -233,8 +233,8 @@ def admin_analytics(request):
                     'total': total_users,
                     'authors': total_authors,
                     'readers': total_readers,
-                    'checkers': total_checkers,
-                    'makers': total_makers,
+                    'reviewers': total_reviewers,
+                    'editors': total_editors,
                     'admins': total_admins,
                     'new_this_month': new_users_month,
                     'new_this_week': new_users_week,
@@ -287,7 +287,7 @@ def admin_analytics(request):
                 # Review Stats
                 'reviews': {
                     'total': total_reviews,
-                    'avg_checker_score': avg_checker_score,
+                    'avg_reviewer_score': avg_reviewer_score,
                 },
                 
                 # Timestamps
@@ -499,9 +499,9 @@ def dashboard_redirect(request):
     role_redirects = {
         'admin': 'accounts:admin_dashboard',
         'author': 'accounts:author_dashboard',
-        # checker and maker dashboards live canonically in the books app
-        'checker': 'books:checker_dashboard',
-        'maker': 'books:maker_dashboard',
+        # reviewer and editor dashboards live canonically in the books app
+        'reviewer': 'books:reviewer_dashboard',
+        'editor': 'books:editor_dashboard',
         'client': 'accounts:client_dashboard',
     }
     redirect_url = role_redirects.get(user.role, 'accounts:client_dashboard')
@@ -575,7 +575,7 @@ PROTECTED_MEDIA_PREFIXES = (
 def _user_may_access_book_file(user, relative_path: str) -> bool:
     """
     Authorization for manuscript / sample files.
-    Staff (admin/maker/checker): allowed
+    Staff (admin/editor/reviewer): allowed
     Book author: allowed
     Client with completed purchase of a published book: allowed
     Free published books: allowed for authenticated users
@@ -585,7 +585,7 @@ def _user_may_access_book_file(user, relative_path: str) -> bool:
         return False
 
     role = getattr(user, "role", None)
-    if role in ("admin", "maker", "checker") or getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
+    if role in ("admin", "editor", "reviewer") or getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
         return True
 
     try:

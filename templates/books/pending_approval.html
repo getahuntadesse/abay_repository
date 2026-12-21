@@ -29,13 +29,13 @@
                             <td>{{ book.author.display_name|default:"Unknown" }}</td>
                             <td>{{ book.genre.name|default:"Uncategorized" }}</td>
                             <td>
-                                {% if book.checker_score %}
-                                    <span class="badge bg-success">{{ book.checker_score }}/10</span>
+                                {% if book.reviewer_score %}
+                                    <span class="badge bg-success">{{ book.reviewer_score }}/10</span>
                                 {% else %}
                                     <span class="text-muted">Pending</span>
                                 {% endif %}
                             </td>
-                            <td>{{ book.checker_reviewed_at|date:"M d, Y"|default:book.created_at|date:"M d, Y" }}</td>
+                            <td>{{ book.reviewer_reviewed_at|date:"M d, Y"|default:book.created_at|date:"M d, Y" }}</td>
                             <td>
                                 <a href="{% url 'books:detail' book.id %}" class="btn btn-sm btn-outline-info">View</a>
                                 <a href="{% url 'books:publish' book.id %}" class="btn btn-sm btn-success">Publish</a>

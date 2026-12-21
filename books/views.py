@@ -35,7 +35,7 @@ User = get_user_model()
 # Import models
 from .models import (
     Book, Genre, Wishlist, BookReview, BookActivityLog,
-    BookVersion, ReviewAssignment, CheckerReview, RevisionRequest,
+    BookVersion, ReviewAssignment, ReviewerReview, RevisionRequest,
     AuthorResponse, EditorialDecision, PublicationRecord,
     BookNotification, BookEmailEvent
 )
@@ -74,12 +74,12 @@ class WorkflowService:
         return book
     
     @staticmethod
-    def initial_review(book, maker, decision, notes):
-        """Maker performs initial review of submitted book"""
+    def initial_review(book, editor, decision, notes):
+        """Editor performs initial review of submitted book"""
         from .models import BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can perform initial review")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can perform initial review")
         
         if book.status not in [Book.STATUS_SUBMITTED, Book.STATUS_INITIAL_REVIEW]:
             raise ValueError(f"Book must be SUBMITTED or INITIAL_REVIEW. Current: {book.status}")
@@ -88,16 +88,16 @@ class WorkflowService:
         
         # Map decision to status - SUPPORTING 'complete' AS A VALID DECISION
         status_mapping = {
-            'accept': Book.STATUS_AWAITING_CHECKER,
-            'complete': Book.STATUS_AWAITING_CHECKER,  # 'complete' maps to AWAITING_CHECKER
+            'accept': Book.STATUS_AWAITING_REVIEWER,
+            'complete': Book.STATUS_AWAITING_REVIEWER,  # 'complete' maps to AWAITING_CHECKER
             'needs_revision': Book.STATUS_REVISION_REQUIRED,
             'reject': Book.STATUS_REJECTED,
         }
         
         # Map decision to message
         message_mapping = {
-            'accept': "Initial review passed. Moving to checker assignment.",
-            'complete': "Initial review completed. Forwarding to checker assignment.",
+            'accept': "Initial review passed. Moving to reviewer assignment.",
+            'complete': "Initial review completed. Forwarding to reviewer assignment.",
             'needs_revision': f"Initial review: revision needed. Notes: {notes}",
             'reject': f"Initial review rejected. Reason: {notes}",
         }
@@ -112,14 +112,14 @@ class WorkflowService:
         book.status = new_status
         if decision in ['needs_revision', 'reject']:
             book.revision_notes = notes
-        book.maker_notes = notes
+        book.editor_notes = notes
         book.save()
         
         # Log activity
         BookActivityLog.objects.create(
             book=book,
-            user=maker,
-            action='maker_initial_review',
+            user=editor,
+            action='editor_initial_review',
             old_status=old_status,
             new_status=book.status,
             notes=message
@@ -135,7 +135,7 @@ class WorkflowService:
                     user=book.author,
                     notification_type='book_accepted_initial',
                     title=f'Book Passed Initial Review: {book.title}',
-                    message=f'Your book "{book.title}" has passed initial review and has been sent to a quality checker.',
+                    message=f'Your book "{book.title}" has passed initial review and has been sent to a quality reviewer.',
                     link=f'/books/detail/{book.id}/',
                     is_read=False,
                     created_at=timezone.now()
@@ -168,17 +168,17 @@ class WorkflowService:
         return book
     
     @staticmethod
-    def assign_checker(book, maker, checker, due_date, instructions=None):
-        """Assign a checker to a book"""
+    def assign_reviewer(book, editor, reviewer, due_date, instructions=None):
+        """Assign a reviewer to a book"""
         from .models import ReviewAssignment, BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can assign checkers")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can assign reviewers")
         
-        if checker.role != 'checker':
-            raise ValueError("User must be a checker")
+        if reviewer.role != 'reviewer':
+            raise ValueError("User must be a reviewer")
         
-        if book.status != Book.STATUS_AWAITING_CHECKER:
+        if book.status != Book.STATUS_AWAITING_REVIEWER:
             raise ValueError(f"Book must be AWAITING_CHECKER. Current: {book.status}")
         
         current_version = book.versions.filter(is_current=True).first()
@@ -188,38 +188,38 @@ class WorkflowService:
         assignment = ReviewAssignment.objects.create(
             book=book,
             book_version=current_version,
-            checker=checker,
-            maker=maker,
+            reviewer=reviewer,
+            editor=editor,
             due_date=due_date,
             instructions=instructions or '',
             assignment_type='initial',
             assigned_at=timezone.now()
         )
         
-        book.checker_assigned = checker
+        book.reviewer_assigned = reviewer
         book.status = Book.STATUS_UNDER_REVIEW
         book.save()
         
         BookActivityLog.objects.create(
             book=book,
-            user=maker,
-            action='maker_assigned_checker',
-            old_status=Book.STATUS_AWAITING_CHECKER,
+            user=editor,
+            action='editor_assigned_reviewer',
+            old_status=Book.STATUS_AWAITING_REVIEWER,
             new_status=Book.STATUS_UNDER_REVIEW,
-            notes=f"Assigned to {checker.get_full_name() or checker.username}"
+            notes=f"Assigned to {reviewer.get_full_name() or reviewer.username}"
         )
         
-        logger.info(f"Checker {checker.username} assigned to book {book.id}")
+        logger.info(f"Reviewer {reviewer.username} assigned to book {book.id}")
         
-        # Notify checker
+        # Notify reviewer
         try:
             BookNotification.objects.create(
                 book=book,
-                user=checker,
-                notification_type='checker_assigned',
+                user=reviewer,
+                notification_type='reviewer_assigned',
                 title=f'New Review Assignment: {book.title}',
                 message=f'You have been assigned to review "{book.title}". Due date: {due_date}',
-                link=f'/books/checker/view/{assignment.id}/',
+                link=f'/books/reviewer/view/{assignment.id}/',
                 is_read=False,
                 created_at=timezone.now()
             )
@@ -229,25 +229,25 @@ class WorkflowService:
         return assignment
     
     @staticmethod
-    def checker_accept_assignment(assignment, checker):
-        """Checker accepts a review assignment"""
-        if assignment.checker != checker:
-            raise ValueError("Assignment does not belong to this checker")
+    def reviewer_accept_assignment(assignment, reviewer):
+        """Reviewer accepts a review assignment"""
+        if assignment.reviewer != reviewer:
+            raise ValueError("Assignment does not belong to this reviewer")
         
         if assignment.status != assignment.STATUS_ASSIGNED:
             raise ValueError(f"Assignment must be ASSIGNED. Current: {assignment.status}")
         
-        assignment.accept(checker)
-        logger.info(f"Checker {checker.username} accepted assignment {assignment.id}")
+        assignment.accept(reviewer)
+        logger.info(f"Reviewer {reviewer.username} accepted assignment {assignment.id}")
         return assignment
     
     @staticmethod
-    def checker_submit_review(assignment, checker, review_data):
-        """Checker submits a review for a book"""
-        from .models import CheckerReview, BookActivityLog
+    def reviewer_submit_review(assignment, reviewer, review_data):
+        """Reviewer submits a review for a book"""
+        from .models import ReviewerReview, BookActivityLog
         
-        if assignment.checker != checker:
-            raise ValueError("Assignment does not belong to this checker")
+        if assignment.reviewer != reviewer:
+            raise ValueError("Assignment does not belong to this reviewer")
         
         if assignment.status not in [assignment.STATUS_ACCEPTED, assignment.STATUS_IN_PROGRESS]:
             raise ValueError(f"Assignment must be ACCEPTED or IN_PROGRESS. Current: {assignment.status}")
@@ -258,11 +258,11 @@ class WorkflowService:
             if not review_data.get(field):
                 raise ValueError(f"{field} is required")
         
-        review = CheckerReview.objects.create(
+        review = ReviewerReview.objects.create(
             assignment=assignment,
             book=assignment.book,
             book_version=assignment.book_version,
-            checker=checker,
+            reviewer=reviewer,
             recommendation=review_data.get('recommendation'),
             overall_comment=review_data.get('overall_comment'),
             content_quality=review_data.get('content_quality'),
@@ -286,28 +286,28 @@ class WorkflowService:
         
         BookActivityLog.objects.create(
             book=assignment.book,
-            user=checker,
-            action='checker_submitted_review',
+            user=reviewer,
+            action='reviewer_submitted_review',
             notes=f"Review submitted. Score: {review.overall_score}/10"
         )
         
-        logger.info(f"Review submitted for book {assignment.book.id} by checker {checker.username}")
+        logger.info(f"Review submitted for book {assignment.book.id} by reviewer {reviewer.username}")
         return review
     
     @staticmethod
-    def maker_make_decision(book, maker, decision, comment):
-        """Maker makes final decision based on checker reviews"""
+    def editor_make_decision(book, editor, decision, comment):
+        """Editor makes final decision based on reviewer reviews"""
         from .models import EditorialDecision, BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can make final decisions")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can make final decisions")
         
         if book.status != Book.STATUS_REVIEW_COMPLETED:
             raise ValueError(f"Book must be REVIEW_COMPLETED. Current: {book.status}")
         
         editorial = EditorialDecision.objects.create(
             book=book,
-            maker=maker,
+            editor=editor,
             decision=decision,
             comment=comment
         )
@@ -328,8 +328,8 @@ class WorkflowService:
         
         BookActivityLog.objects.create(
             book=book,
-            user=maker,
-            action='maker_final_decision',
+            user=editor,
+            action='editor_final_decision',
             new_status=book.status,
             notes=f"Decision: {decision}. Comment: {comment}"
         )
@@ -355,12 +355,12 @@ class WorkflowService:
         return editorial
     
     @staticmethod
-    def publish_manuscript(book, maker, data):
+    def publish_manuscript(book, editor, data):
         """Publish a manuscript"""
         from .models import PublicationRecord, BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can publish books")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can publish books")
         
         if book.status not in [Book.STATUS_ACCEPTED, Book.STATUS_PENDING_PUBLICATION, Book.STATUS_REVIEW_COMPLETED]:
             raise ValueError(f"Book must be ACCEPTED, PENDING_PUBLICATION, or REVIEW_COMPLETED. Current: {book.status}")
@@ -371,7 +371,7 @@ class WorkflowService:
         
         publication = PublicationRecord.objects.create(
             book=book,
-            published_by=maker,
+            published_by=editor,
             publication_date=timezone.now(),
             version=book.current_version or 1,
             notes=data.get('notes', '')
@@ -379,13 +379,13 @@ class WorkflowService:
         
         BookActivityLog.objects.create(
             book=book,
-            user=maker,
-            action='maker_published',
+            user=editor,
+            action='editor_published',
             new_status=Book.STATUS_PUBLISHED,
-            notes=f'Book published by {maker.get_full_name() or maker.username}'
+            notes=f'Book published by {editor.get_full_name() or editor.username}'
         )
         
-        logger.info(f"Book {book.id} published by {maker.username}")
+        logger.info(f"Book {book.id} published by {editor.username}")
         
         # Notify author
         try:
@@ -466,44 +466,44 @@ class NotificationService:
     """Service to handle notifications"""
     
     @staticmethod
-    def notify_makers_new_submission(book):
-        """Notify all makers about a new submission"""
-        makers = User.objects.filter(role='maker', is_active=True)
+    def notify_editors_new_submission(book):
+        """Notify all editors about a new submission"""
+        editors = User.objects.filter(role='editor', is_active=True)
         
-        for maker in makers:
+        for editor in editors:
             try:
                 BookNotification.objects.create(
                     book=book,
-                    user=maker,
+                    user=editor,
                     notification_type='new_submission',
                     title=f'New Book Submission: {book.title}',
                     message=f'{book.author.get_full_name() or book.author.username} has submitted "{book.title}" for review.',
-                    link=f'/books/maker/initial-review/{book.id}/',
+                    link=f'/books/editor/initial-review/{book.id}/',
                     is_read=False,
                     created_at=timezone.now()
                 )
             except Exception as e:
-                logger.error(f"Failed to create notification for maker {maker.username}: {e}")
+                logger.error(f"Failed to create notification for editor {editor.username}: {e}")
         
-        logger.info(f"Notifications sent to {makers.count()} makers about new submission {book.id}")
+        logger.info(f"Notifications sent to {editors.count()} editors about new submission {book.id}")
     
     @staticmethod
-    def notify_checker_assigned(assignment):
-        """Notify checker about assignment"""
+    def notify_reviewer_assigned(assignment):
+        """Notify reviewer about assignment"""
         try:
             BookNotification.objects.create(
                 book=assignment.book,
-                user=assignment.checker,
-                notification_type='checker_assigned',
+                user=assignment.reviewer,
+                notification_type='reviewer_assigned',
                 title=f'New Review Assignment: {assignment.book.title}',
                 message=f'You have been assigned to review "{assignment.book.title}". Due date: {assignment.due_date}',
-                link=f'/books/checker/view/{assignment.id}/',
+                link=f'/books/reviewer/view/{assignment.id}/',
                 is_read=False,
                 created_at=timezone.now()
             )
-            logger.info(f"Notification sent to checker {assignment.checker.username}")
+            logger.info(f"Notification sent to reviewer {assignment.reviewer.username}")
         except Exception as e:
-            logger.error(f"Failed to create notification for checker: {e}")
+            logger.error(f"Failed to create notification for reviewer: {e}")
 
 
 # =============================================
@@ -1132,7 +1132,7 @@ def book_detail(request, book_id):
         if not request.user.is_authenticated:
             messages.error(request, 'Please login to view this book.')
             return redirect('accounts:login')
-        elif request.user.role not in ['admin', 'maker', 'checker']:
+        elif request.user.role not in ['admin', 'editor', 'reviewer']:
             messages.error(request, 'This book is not yet published.')
             return redirect('books:browse')
     
@@ -1162,11 +1162,11 @@ def book_detail(request, book_id):
         except Exception as e:
             logger.error(f"Error checking wishlist: {e}")
             in_wishlist = False
-    
     if request.user.is_authenticated and book.author_id == request.user.id:
         has_purchased = True
 
-    quality_score = book.checker_score
+    
+    quality_score = book.reviewer_score
     
     related_books = []
     if book.genre_id:
@@ -1568,7 +1568,7 @@ def _user_can_read_book(user, book):
         return True
     if not user.is_authenticated:
         return False
-    if getattr(user, 'role', None) in ('admin', 'maker', 'checker'):
+    if getattr(user, 'role', None) in ('admin', 'editor', 'reviewer'):
         return True
     if getattr(book, 'author_id', None) and book.author_id == user.id:
         return True
@@ -1852,7 +1852,7 @@ def upload_book(request):
             if submit_action == 'submit':
                 initial_status = Book.STATUS_SUBMITTED
                 submitted_at = timezone.now()
-                success_message = f'Book "{title}" has been uploaded and submitted for review! A maker will review it shortly.'
+                success_message = f'Book "{title}" has been uploaded and submitted for review! A editor will review it shortly.'
             else:
                 initial_status = Book.STATUS_DRAFT
                 submitted_at = None
@@ -1918,9 +1918,9 @@ def upload_book(request):
             )
             
             if submit_action == 'submit':
-                # If submitted, notify makers
+                # If submitted, notify editors
                 try:
-                    NotificationService.notify_makers_new_submission(book)
+                    NotificationService.notify_editors_new_submission(book)
                 except Exception as e:
                     logger.warning(f"Failed to send notifications: {e}")
                 
@@ -1969,11 +1969,11 @@ def submit_book(request, book_id):
         WorkflowService.submit_manuscript(book, request.user)
         
         try:
-            NotificationService.notify_makers_new_submission(book)
+            NotificationService.notify_editors_new_submission(book)
         except Exception as e:
             logger.warning(f"Failed to send notifications: {e}")
         
-        messages.success(request, f'Book "{book.title}" submitted for review! A maker will review it shortly.')
+        messages.success(request, f'Book "{book.title}" submitted for review! A editor will review it shortly.')
         return redirect('books:my_books_author')
         
     except Exception as e:
@@ -1997,7 +1997,7 @@ def my_books_author(request):
     draft_books = books.filter(status=Book.STATUS_DRAFT).count()
     submitted_books = books.filter(status=Book.STATUS_SUBMITTED).count()
     initial_review = books.filter(status=Book.STATUS_INITIAL_REVIEW).count()
-    awaiting_checker = books.filter(status=Book.STATUS_AWAITING_CHECKER).count()
+    awaiting_reviewer = books.filter(status=Book.STATUS_AWAITING_REVIEWER).count()
     under_review = books.filter(status=Book.STATUS_UNDER_REVIEW).count()
     review_completed = books.filter(status=Book.STATUS_REVIEW_COMPLETED).count()
     revision_required = books.filter(status=Book.STATUS_REVISION_REQUIRED).count()
@@ -2012,7 +2012,7 @@ def my_books_author(request):
         'draft_books': draft_books,
         'submitted_books': submitted_books,
         'initial_review': initial_review,
-        'awaiting_checker': awaiting_checker,
+        'awaiting_reviewer': awaiting_reviewer,
         'under_review': under_review,
         'review_completed': review_completed,
         'revision_required': revision_required,
@@ -2197,7 +2197,7 @@ def author_dashboard(request):
         published_books = books.filter(status=Book.STATUS_PUBLISHED).count()
         draft_books = books.filter(status=Book.STATUS_DRAFT).count()
         submitted_books = books.filter(status=Book.STATUS_SUBMITTED).count()
-        in_review = books.filter(status__in=[Book.STATUS_INITIAL_REVIEW, Book.STATUS_AWAITING_CHECKER, Book.STATUS_UNDER_REVIEW, Book.STATUS_REVIEW_COMPLETED]).count()
+        in_review = books.filter(status__in=[Book.STATUS_INITIAL_REVIEW, Book.STATUS_AWAITING_REVIEWER, Book.STATUS_UNDER_REVIEW, Book.STATUS_REVIEW_COMPLETED]).count()
         needs_revision = books.filter(status=Book.STATUS_REVISION_REQUIRED).count()
         accepted = books.filter(status=Book.STATUS_ACCEPTED).count()
         rejected = books.filter(status=Book.STATUS_REJECTED).count()
@@ -2252,16 +2252,16 @@ def author_dashboard(request):
 # =============================================
 
 @login_required
-def maker_dashboard(request):
-    """Maker dashboard with workflow metrics"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_dashboard(request):
+    """Editor dashboard with workflow metrics"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     # Get all books with their workflow status
     submitted_books = Book.objects.filter(status=Book.STATUS_SUBMITTED).count()
     pending_initial = Book.objects.filter(status=Book.STATUS_INITIAL_REVIEW).count()
-    awaiting_checker = Book.objects.filter(status=Book.STATUS_AWAITING_CHECKER).count()
+    awaiting_reviewer = Book.objects.filter(status=Book.STATUS_AWAITING_REVIEWER).count()
     under_review = Book.objects.filter(status=Book.STATUS_UNDER_REVIEW).count()
     review_completed = Book.objects.filter(status=Book.STATUS_REVIEW_COMPLETED).count()
     revision_required = Book.objects.filter(status=Book.STATUS_REVISION_REQUIRED).count()
@@ -2285,41 +2285,41 @@ def maker_dashboard(request):
     new_submissions_count = new_submissions.count()
     
     # Log for debugging
-    logger.info(f"Maker dashboard: {new_submissions_count} new submissions found")
+    logger.info(f"Editor dashboard: {new_submissions_count} new submissions found")
     for book in new_submissions:
         logger.info(f"  - {book.id}: {book.title} - {book.status} - submitted_at: {book.submitted_at}")
     
-    # Pending books for approval (checker approved)
+    # Pending books for approval (reviewer approved)
     pending_books = Book.objects.filter(
         status=Book.STATUS_REVIEW_COMPLETED
-    ).select_related('author', 'genre').order_by('-checker_reviewed_at', '-updated_at')
+    ).select_related('author', 'genre').order_by('-reviewer_reviewed_at', '-updated_at')
     
     pending_count = pending_books.count()
     
-    # Books pending checker assignment
+    # Books pending reviewer assignment
     pending_review_books = Book.objects.filter(
-        status=Book.STATUS_AWAITING_CHECKER
+        status=Book.STATUS_AWAITING_REVIEWER
     ).select_related('author', 'genre').order_by('-submitted_at', '-created_at')
     
     # Books under review
     under_review_books = Book.objects.filter(
         status=Book.STATUS_UNDER_REVIEW
-    ).select_related('author', 'genre', 'checker_assigned').order_by('-updated_at')
+    ).select_related('author', 'genre', 'reviewer_assigned').order_by('-updated_at')
     
     # Recently published
     published_books = Book.objects.filter(
         status=Book.STATUS_PUBLISHED
     ).select_related('author', 'genre').order_by('-published_at')[:10]
     
-    # Books that need revision (sent back by maker)
-    maker_revision_books = Book.objects.filter(
+    # Books that need revision (sent back by editor)
+    editor_revision_books = Book.objects.filter(
         status=Book.STATUS_REVISION_REQUIRED
     ).select_related('author', 'genre').order_by('-updated_at')
     
     # Books with conflicting reviews
     conflicting_reviews = []
     for book in Book.objects.filter(status=Book.STATUS_REVIEW_COMPLETED):
-        reviews = book.checker_reviews.filter(is_submitted=True)
+        reviews = book.reviewer_reviews.filter(is_submitted=True)
         if reviews.count() > 1:
             recommendations = list(reviews.values_list('recommendation', flat=True).distinct())
             if len(recommendations) > 1:
@@ -2331,7 +2331,7 @@ def maker_dashboard(request):
         'pending_initial': pending_initial,
         'new_submissions': new_submissions,
         'new_submissions_count': new_submissions_count,
-        'awaiting_checker': awaiting_checker,
+        'awaiting_reviewer': awaiting_reviewer,
         'pending_review_books': pending_review_books,
         'under_review': under_review,
         'under_review_books': under_review_books,
@@ -2346,14 +2346,14 @@ def maker_dashboard(request):
         'pending_books': pending_books,
         'pending_count': pending_count,
         'published_books': published_books,
-        'maker_revision_books': maker_revision_books,
+        'editor_revision_books': editor_revision_books,
         'overdue_reviews': overdue_reviews,
         'conflicting_reviews': conflicting_reviews,
         'approved_count': published,
         'published_count': published,
     }
     
-    return render(request, 'dashboard/maker_dashboard.html', context)
+    return render(request, 'dashboard/editor_dashboard.html', context)
 
 
 # =============================================
@@ -2361,9 +2361,9 @@ def maker_dashboard(request):
 # =============================================
 
 @login_required
-def maker_initial_review(request, book_id):
-    """Maker performs initial review of submission"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_initial_review(request, book_id):
+    """Editor performs initial review of submission"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
@@ -2372,7 +2372,7 @@ def maker_initial_review(request, book_id):
     # Allow initial review for multiple statuses
     if book.status not in [Book.STATUS_SUBMITTED, Book.STATUS_INITIAL_REVIEW]:
         messages.error(request, f'This book is not pending initial review. Current status: {book.get_status_display()}')
-        return redirect('books:maker_dashboard')
+        return redirect('books:editor_dashboard')
     
     if request.method == 'POST':
         decision = request.POST.get('decision')
@@ -2380,13 +2380,13 @@ def maker_initial_review(request, book_id):
         
         if not decision:
             messages.error(request, 'Please select a decision.')
-            return redirect('books:maker_initial_review', book_id=book_id)
+            return redirect('books:editor_initial_review', book_id=book_id)
         
         try:
             # Call the updated workflow service with complete support
             WorkflowService.initial_review(book, request.user, decision, notes)
             messages.success(request, f'Initial review completed. Decision: {decision}')
-            return redirect('books:maker_dashboard')
+            return redirect('books:editor_dashboard')
         except Exception as e:
             logger.error(f"Error in initial review: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
@@ -2395,7 +2395,7 @@ def maker_initial_review(request, book_id):
         'book': book,
         'user': request.user,
     }
-    return render(request, 'dashboard/maker_initial_review.html', context)
+    return render(request, 'dashboard/editor_initial_review.html', context)
 
 
 # =============================================
@@ -2403,79 +2403,79 @@ def maker_initial_review(request, book_id):
 # =============================================
 
 @login_required
-def maker_assign_checker(request, book_id):
-    """Maker assigns a checker to a specific book"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_assign_reviewer(request, book_id):
+    """Editor assigns a reviewer to a specific book"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
-    book = get_object_or_404(Book, id=book_id, status=Book.STATUS_AWAITING_CHECKER)
+    book = get_object_or_404(Book, id=book_id, status=Book.STATUS_AWAITING_REVIEWER)
     
     if request.method == 'POST':
-        checker_id = request.POST.get('checker_id')
+        reviewer_id = request.POST.get('reviewer_id')
         due_date = request.POST.get('due_date')
         instructions = request.POST.get('instructions', '')
         
-        if not checker_id:
-            messages.error(request, 'Please select a checker.')
-            return redirect('books:maker_assign_checker', book_id=book_id)
+        if not reviewer_id:
+            messages.error(request, 'Please select a reviewer.')
+            return redirect('books:editor_assign_reviewer', book_id=book_id)
         
         if not due_date:
             messages.error(request, 'Please set a due date.')
-            return redirect('books:maker_assign_checker', book_id=book_id)
+            return redirect('books:editor_assign_reviewer', book_id=book_id)
         
         try:
-            checker = User.objects.get(id=checker_id, role='checker', is_active=True)
+            reviewer = User.objects.get(id=reviewer_id, role='reviewer', is_active=True)
             
             current_version = book.versions.filter(is_current=True).first()
             if not current_version:
                 messages.error(request, 'No current version found for this book.')
-                return redirect('books:maker_assign_checker', book_id=book_id)
+                return redirect('books:editor_assign_reviewer', book_id=book_id)
             
             assignment = ReviewAssignment.objects.create(
                 book=book,
                 book_version=current_version,
-                checker=checker,
-                maker=request.user,
+                reviewer=reviewer,
+                editor=request.user,
                 due_date=due_date,
                 instructions=instructions,
                 assignment_type='initial',
                 assigned_at=timezone.now()
             )
             
-            book.checker_assigned = checker
+            book.reviewer_assigned = reviewer
             book.status = Book.STATUS_UNDER_REVIEW
             book.save()
             
             BookActivityLog.objects.create(
                 book=book,
                 user=request.user,
-                action='maker_assigned_checker',
-                old_status=Book.STATUS_AWAITING_CHECKER,
+                action='editor_assigned_reviewer',
+                old_status=Book.STATUS_AWAITING_REVIEWER,
                 new_status=Book.STATUS_UNDER_REVIEW,
-                notes=f"Assigned to {checker.get_full_name() or checker.username}"
+                notes=f"Assigned to {reviewer.get_full_name() or reviewer.username}"
             )
             
             try:
-                NotificationService.notify_checker_assigned(assignment)
+                NotificationService.notify_reviewer_assigned(assignment)
             except Exception as e:
                 logger.warning(f"Failed to send notification: {e}")
             
-            messages.success(request, f'Book assigned to {checker.get_full_name() or checker.username} for review.')
-            return redirect('books:maker_dashboard')
+            messages.success(request, f'Book assigned to {reviewer.get_full_name() or reviewer.username} for review.')
+            return redirect('books:editor_dashboard')
             
         except User.DoesNotExist:
-            messages.error(request, 'Selected checker not found.')
+            messages.error(request, 'Selected reviewer not found.')
         except Exception as e:
-            logger.error(f"Error assigning checker: {str(e)}")
+            logger.error(f"Error assigning reviewer: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
     
-    checkers = User.objects.filter(
-        role='checker',
+    reviewers = User.objects.filter(
+        role='reviewer',
         is_active=True
     ).annotate(
-        active_assignments=Count('checker_assignments', filter=Q(
-            checker_assignments__status__in=[
+        active_assignments=Count('reviewer_assignments', filter=Q(
+            reviewer_assignments__status__in=[
                 ReviewAssignment.STATUS_ASSIGNED,
                 ReviewAssignment.STATUS_ACCEPTED,
                 ReviewAssignment.STATUS_IN_PROGRESS
@@ -2485,10 +2485,10 @@ def maker_assign_checker(request, book_id):
     
     context = {
         'book': book,
-        'checkers': checkers,
+        'reviewers': reviewers,
         'user': request.user,
     }
-    return render(request, 'dashboard/maker_assign_checker.html', context)
+    return render(request, 'dashboard/editor_assign_reviewer.html', context)
 
 
 # =============================================
@@ -2496,18 +2496,18 @@ def maker_assign_checker(request, book_id):
 # =============================================
 
 @login_required
-def maker_review_decision(request, book_id):
-    """Maker makes final decision based on checker reviews"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_review_decision(request, book_id):
+    """Editor makes final decision based on reviewer reviews"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     book = get_object_or_404(Book, id=book_id, status=Book.STATUS_REVIEW_COMPLETED)
     
-    reviews = CheckerReview.objects.filter(
+    reviews = ReviewerReview.objects.filter(
         book=book,
         is_submitted=True
-    ).select_related('checker')
+    ).select_related('reviewer')
     
     if request.method == 'POST':
         decision = request.POST.get('decision')
@@ -2515,16 +2515,16 @@ def maker_review_decision(request, book_id):
         
         if not decision:
             messages.error(request, 'Please select a decision.')
-            return redirect('books:maker_review_decision', book_id=book_id)
+            return redirect('books:editor_review_decision', book_id=book_id)
         
         try:
-            WorkflowService.maker_make_decision(book, request.user, decision, comment)
+            WorkflowService.editor_make_decision(book, request.user, decision, comment)
             messages.success(request, f'Decision: {decision}')
             
             if decision == 'accept':
-                return redirect('books:maker_pending_publication')
+                return redirect('books:editor_pending_publication')
             else:
-                return redirect('books:maker_dashboard')
+                return redirect('books:editor_dashboard')
                 
         except Exception as e:
             logger.error(f"Error making decision: {str(e)}")
@@ -2539,7 +2539,7 @@ def maker_review_decision(request, book_id):
         'has_conflict': has_conflict,
         'user': request.user,
     }
-    return render(request, 'books/maker_review_decision.html', context)
+    return render(request, 'books/editor_review_decision.html', context)
 
 
 # =============================================
@@ -2547,9 +2547,9 @@ def maker_review_decision(request, book_id):
 # =============================================
 
 @login_required
-def maker_pending_publication(request):
-    """Maker views books pending publication"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_pending_publication(request):
+    """Editor views books pending publication"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
@@ -2562,7 +2562,7 @@ def maker_pending_publication(request):
         'pending_count': pending_books.count(),
         'user': request.user,
     }
-    return render(request, 'books/maker_pending_publication.html', context)
+    return render(request, 'books/editor_pending_publication.html', context)
 
 
 # =============================================
@@ -2570,9 +2570,9 @@ def maker_pending_publication(request):
 # =============================================
 
 @login_required
-def maker_publish_book(request, book_id):
-    """Maker publishes a book"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_publish_book(request, book_id):
+    """Editor publishes a book"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
@@ -2580,7 +2580,7 @@ def maker_publish_book(request, book_id):
     
     if book.status not in [Book.STATUS_ACCEPTED, Book.STATUS_PENDING_PUBLICATION, Book.STATUS_REVIEW_COMPLETED]:
         messages.error(request, 'This book cannot be published at this stage.')
-        return redirect('books:maker_dashboard')
+        return redirect('books:editor_dashboard')
     
     if request.method == 'POST':
         notes = request.POST.get('notes', '')
@@ -2588,7 +2588,7 @@ def maker_publish_book(request, book_id):
         try:
             WorkflowService.publish_manuscript(book, request.user, {'notes': notes})
             messages.success(request, f'Book "{book.title}" published successfully!')
-            return redirect('books:maker_dashboard')
+            return redirect('books:editor_dashboard')
         except Exception as e:
             logger.error(f"Error publishing book: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
@@ -2597,7 +2597,7 @@ def maker_publish_book(request, book_id):
         'book': book,
         'user': request.user,
     }
-    return render(request, 'dashboard/maker_publish_book.html', context)
+    return render(request, 'dashboard/editor_publish_book.html', context)
 
 
 # =============================================
@@ -2605,9 +2605,9 @@ def maker_publish_book(request, book_id):
 # =============================================
 
 @login_required
-def maker_reject_book(request, book_id):
-    """Maker rejects a book or sends back for revision"""
-    if request.user.role not in ['maker', 'admin']:
+def editor_reject_book(request, book_id):
+    """Editor rejects a book or sends back for revision"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
@@ -2615,7 +2615,7 @@ def maker_reject_book(request, book_id):
     
     if book.status not in [Book.STATUS_REVIEW_COMPLETED, Book.STATUS_SUBMITTED, Book.STATUS_INITIAL_REVIEW, Book.STATUS_UNDER_REVIEW]:
         messages.error(request, 'This book cannot be rejected at this stage.')
-        return redirect('books:maker_dashboard')
+        return redirect('books:editor_dashboard')
     
     if request.method == 'POST':
         decision = request.POST.get('decision')
@@ -2623,16 +2623,16 @@ def maker_reject_book(request, book_id):
         
         if not decision:
             messages.error(request, 'Please select a decision.')
-            return redirect('books:maker_reject_book', book_id=book_id)
+            return redirect('books:editor_reject_book', book_id=book_id)
         
         try:
             if decision == 'reject':
-                WorkflowService.maker_make_decision(book, request.user, 'reject', notes)
+                WorkflowService.editor_make_decision(book, request.user, 'reject', notes)
                 messages.success(request, f'Book "{book.title}" has been rejected.')
             elif decision == 'needs_revision':
-                WorkflowService.maker_make_decision(book, request.user, 'needs_revision', notes)
+                WorkflowService.editor_make_decision(book, request.user, 'needs_revision', notes)
                 messages.success(request, f'Book "{book.title}" sent for revision.')
-            return redirect('books:maker_dashboard')
+            return redirect('books:editor_dashboard')
         except Exception as e:
             logger.error(f"Error in reject/revision: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
@@ -2641,7 +2641,7 @@ def maker_reject_book(request, book_id):
         'book': book,
         'user': request.user,
     }
-    return render(request, 'dashboard/maker_reject_book.html', context)
+    return render(request, 'dashboard/editor_reject_book.html', context)
 
 
 # =============================================
@@ -2650,14 +2650,14 @@ def maker_reject_book(request, book_id):
 
 @login_required
 def pending_approval(request):
-    """View for maker to see books pending approval"""
-    if request.user.role not in ['maker', 'admin']:
+    """View for editor to see books pending approval"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     books = Book.objects.filter(
         status=Book.STATUS_REVIEW_COMPLETED
-    ).select_related('author', 'genre').order_by('checker_reviewed_at')
+    ).select_related('author', 'genre').order_by('reviewer_reviewed_at')
     
     context = {
         'books': books,
@@ -2668,9 +2668,9 @@ def pending_approval(request):
 
 
 @login_required
-def publish_book_maker(request, book_id):
-    """Maker publishes a book that has been approved by checker"""
-    if request.user.role not in ['maker', 'admin']:
+def publish_book_editor(request, book_id):
+    """Editor publishes a book that has been approved by reviewer"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
@@ -2701,8 +2701,8 @@ def publish_book_maker(request, book_id):
 
 @login_required
 def my_publications(request):
-    """View for maker to see their publications"""
-    if request.user.role not in ['maker', 'admin']:
+    """View for editor to see their publications"""
+    if request.user.role not in ['editor', 'admin']:
         messages.error(request, 'Access denied.')
         return redirect('home')
     
@@ -2723,46 +2723,46 @@ def my_publications(request):
 # =============================================
 
 @login_required
-def checker_dashboard(request):
-    """Checker dashboard with assignments"""
-    if request.user.role != 'checker':
+def reviewer_dashboard(request):
+    """Reviewer dashboard with assignments"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
 
     pending_books = Book.objects.filter(
-        checker_assigned=request.user,
+        reviewer_assigned=request.user,
         status=Book.STATUS_UNDER_REVIEW
     ).select_related('author', 'genre').order_by('updated_at')
     
-    reviewed_books = CheckerReview.objects.filter(
-        checker=request.user,
+    reviewed_books = ReviewerReview.objects.filter(
+        reviewer=request.user,
         is_submitted=True
     ).select_related('book', 'book__author').order_by('-submitted_at')[:20]
     
-    total_reviewed = CheckerReview.objects.filter(
-        checker=request.user,
+    total_reviewed = ReviewerReview.objects.filter(
+        reviewer=request.user,
         is_submitted=True
     ).count()
     
-    avg_score = CheckerReview.objects.filter(
-        checker=request.user,
+    avg_score = ReviewerReview.objects.filter(
+        reviewer=request.user,
         is_submitted=True
     ).aggregate(avg=Avg('overall_score'))['avg'] or 0
     
-    reviewed_this_month = CheckerReview.objects.filter(
-        checker=request.user,
+    reviewed_this_month = ReviewerReview.objects.filter(
+        reviewer=request.user,
         is_submitted=True,
         submitted_at__month=timezone.now().month,
         submitted_at__year=timezone.now().year
     ).count()
     
     re_review_books = Book.objects.filter(
-        checker_assigned=request.user,
+        reviewer_assigned=request.user,
         status=Book.STATUS_REVISION_REQUIRED
     ).select_related('author', 'genre').order_by('-updated_at')
     
     assignments = ReviewAssignment.objects.filter(
-        checker=request.user
+        reviewer=request.user
     ).select_related('book', 'book__author', 'book_version').order_by('-assigned_at')
     
     pending_assignments = assignments.filter(status=ReviewAssignment.STATUS_ASSIGNED)
@@ -2793,44 +2793,44 @@ def checker_dashboard(request):
         're_review_books': re_review_books,
     }
     
-    return render(request, 'dashboard/checker_dashboard.html', context)
+    return render(request, 'dashboard/reviewer_dashboard.html', context)
 
 
 @login_required
-def checker_accept_assignment(request, assignment_id):
-    """Checker accepts assignment"""
-    if request.user.role != 'checker':
+def reviewer_accept_assignment(request, assignment_id):
+    """Reviewer accepts assignment"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     assignment = get_object_or_404(
         ReviewAssignment,
         id=assignment_id,
-        checker=request.user,
+        reviewer=request.user,
         status=ReviewAssignment.STATUS_ASSIGNED
     )
     
     try:
-        WorkflowService.checker_accept_assignment(assignment, request.user)
+        WorkflowService.reviewer_accept_assignment(assignment, request.user)
         messages.success(request, 'Assignment accepted')
     except Exception as e:
         logger.error(f"Error accepting assignment: {str(e)}")
         messages.error(request, f'Error: {str(e)}')
     
-    return redirect('books:checker_dashboard')
+    return redirect('books:reviewer_dashboard')
 
 
 @login_required
-def checker_decline_assignment(request, assignment_id):
-    """Checker declines assignment"""
-    if request.user.role != 'checker':
+def reviewer_decline_assignment(request, assignment_id):
+    """Reviewer declines assignment"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     assignment = get_object_or_404(
         ReviewAssignment,
         id=assignment_id,
-        checker=request.user,
+        reviewer=request.user,
         status=ReviewAssignment.STATUS_ASSIGNED
     )
     
@@ -2838,12 +2838,12 @@ def checker_decline_assignment(request, assignment_id):
         reason = request.POST.get('reason', '')
         if not reason:
             messages.error(request, 'Please provide a reason.')
-            return redirect('books:checker_decline_assignment', assignment_id=assignment_id)
+            return redirect('books:reviewer_decline_assignment', assignment_id=assignment_id)
         
         try:
             assignment.decline(request.user, reason)
             messages.success(request, 'Assignment declined')
-            return redirect('books:checker_dashboard')
+            return redirect('books:reviewer_dashboard')
         except Exception as e:
             logger.error(f"Error declining assignment: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
@@ -2852,20 +2852,20 @@ def checker_decline_assignment(request, assignment_id):
         'assignment': assignment,
         'user': request.user,
     }
-    return render(request, 'books/checker_decline_assignment.html', context)
+    return render(request, 'books/reviewer_decline_assignment.html', context)
 
 
 @login_required
-def checker_conflict_assignment(request, assignment_id):
-    """Checker declares conflict of interest"""
-    if request.user.role != 'checker':
+def reviewer_conflict_assignment(request, assignment_id):
+    """Reviewer declares conflict of interest"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     assignment = get_object_or_404(
         ReviewAssignment,
         id=assignment_id,
-        checker=request.user,
+        reviewer=request.user,
         status=ReviewAssignment.STATUS_ASSIGNED
     )
     
@@ -2873,12 +2873,12 @@ def checker_conflict_assignment(request, assignment_id):
         reason = request.POST.get('reason', '')
         if not reason:
             messages.error(request, 'Please provide a reason for the conflict.')
-            return redirect('books:checker_conflict_assignment', assignment_id=assignment_id)
+            return redirect('books:reviewer_conflict_assignment', assignment_id=assignment_id)
         
         try:
             assignment.declare_conflict(request.user, reason)
-            messages.success(request, 'Conflict declared. Maker will be notified.')
-            return redirect('books:checker_dashboard')
+            messages.success(request, 'Conflict declared. Editor will be notified.')
+            return redirect('books:reviewer_dashboard')
         except Exception as e:
             logger.error(f"Error declaring conflict: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
@@ -2887,27 +2887,27 @@ def checker_conflict_assignment(request, assignment_id):
         'assignment': assignment,
         'user': request.user,
     }
-    return render(request, 'books/checker_conflict_assignment.html', context)
+    return render(request, 'books/reviewer_conflict_assignment.html', context)
 
 
 @login_required
-def checker_submit_review(request, assignment_id):
-    """Checker submits review"""
-    if request.user.role != 'checker':
+def reviewer_submit_review(request, assignment_id):
+    """Reviewer submits review"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     assignment = get_object_or_404(
         ReviewAssignment,
         id=assignment_id,
-        checker=request.user,
+        reviewer=request.user,
         status=ReviewAssignment.STATUS_ACCEPTED
     )
     
-    existing_review = CheckerReview.objects.filter(assignment=assignment).first()
+    existing_review = ReviewerReview.objects.filter(assignment=assignment).first()
     if existing_review and existing_review.is_submitted:
         messages.error(request, 'Review already submitted.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     if request.method == 'POST':
         recommendation = request.POST.get('recommendation')
@@ -2915,7 +2915,7 @@ def checker_submit_review(request, assignment_id):
         
         if not recommendation or not overall_comment:
             messages.error(request, 'Recommendation and overall comment are required.')
-            return redirect('books:checker_submit_review', assignment_id=assignment_id)
+            return redirect('books:reviewer_submit_review', assignment_id=assignment_id)
         
         review_data = {
             'recommendation': recommendation,
@@ -2934,13 +2934,13 @@ def checker_submit_review(request, assignment_id):
         }
         
         try:
-            review = WorkflowService.checker_submit_review(
+            review = WorkflowService.reviewer_submit_review(
                 assignment,
                 request.user,
                 review_data
             )
             messages.success(request, 'Review submitted successfully!')
-            return redirect('books:checker_dashboard')
+            return redirect('books:reviewer_dashboard')
         except Exception as e:
             logger.error(f"Error submitting review: {str(e)}")
             messages.error(request, f'Error: {str(e)}')
@@ -2958,19 +2958,19 @@ def checker_submit_review(request, assignment_id):
             ('technical_quality', 'Technical Quality'),
         ],
     }
-    return render(request, 'books/checker_submit_review.html', context)
+    return render(request, 'books/reviewer_submit_review.html', context)
 
 
 @login_required
 def view_book_for_review(request, book_id):
-    """View a book for review (Checker)"""
-    if request.user.role != 'checker':
+    """View a book for review (Reviewer)"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     book = get_object_or_404(Book, id=book_id)
     
-    if book.checker_assigned == request.user and book.status == Book.STATUS_UNDER_REVIEW:
+    if book.reviewer_assigned == request.user and book.status == Book.STATUS_UNDER_REVIEW:
         context = {
             'book': book,
             'user': request.user,
@@ -2979,13 +2979,13 @@ def view_book_for_review(request, book_id):
     
     assignment = ReviewAssignment.objects.filter(
         book=book,
-        checker=request.user,
+        reviewer=request.user,
         status__in=[ReviewAssignment.STATUS_ASSIGNED, ReviewAssignment.STATUS_ACCEPTED]
     ).first()
     
     if not assignment:
         messages.error(request, 'You are not assigned to review this book.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     context = {
         'book': book,
@@ -3009,13 +3009,13 @@ def admin_dashboard(request):
     try:
         total_users = User.objects.filter(is_active=True).count()
         total_authors = User.objects.filter(role='author', is_active=True).count()
-        total_checkers = User.objects.filter(role='checker', is_active=True).count()
-        total_makers = User.objects.filter(role='maker', is_active=True).count()
+        total_reviewers = User.objects.filter(role='reviewer', is_active=True).count()
+        total_editors = User.objects.filter(role='editor', is_active=True).count()
         total_clients = User.objects.filter(role='client', is_active=True).count()
         
         total_books = Book.objects.count()
         published_books = Book.objects.filter(status=Book.STATUS_PUBLISHED).count()
-        pending_books = Book.objects.filter(status__in=[Book.STATUS_SUBMITTED, Book.STATUS_INITIAL_REVIEW, Book.STATUS_AWAITING_CHECKER]).count()
+        pending_books = Book.objects.filter(status__in=[Book.STATUS_SUBMITTED, Book.STATUS_INITIAL_REVIEW, Book.STATUS_AWAITING_REVIEWER]).count()
         in_review = Book.objects.filter(status__in=[Book.STATUS_UNDER_REVIEW]).count()
         total_downloads = Book.objects.aggregate(total=Sum('downloads_count'))['total'] or 0
         
@@ -3060,8 +3060,8 @@ def admin_dashboard(request):
         context = {
             'total_users': total_users,
             'total_authors': total_authors,
-            'total_checkers': total_checkers,
-            'total_makers': total_makers,
+            'total_reviewers': total_reviewers,
+            'total_editors': total_editors,
             'total_clients': total_clients,
             'total_books': total_books,
             'published_books': published_books,
@@ -3133,26 +3133,26 @@ def author_books(request, author_id):
 # =============================================
 
 @login_required
-def process_checker_review(request):
-    """Process checker's review of a book (Legacy support)"""
-    if request.user.role != 'checker':
+def process_reviewer_review(request):
+    """Process reviewer's review of a book (Legacy support)"""
+    if request.user.role != 'reviewer':
         messages.error(request, 'Access denied.')
         return redirect('home')
     
     if request.method != 'POST':
         messages.error(request, 'Invalid request method.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     book_id = request.POST.get('book_id')
     if not book_id:
         messages.error(request, 'Book ID is required.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     book = get_object_or_404(Book, id=book_id)
     
-    if request.user != book.checker_assigned:
+    if request.user != book.reviewer_assigned:
         messages.error(request, 'You are not authorized to review this book.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     try:
         content_quality = float(request.POST.get('content_quality', 0))
@@ -3162,19 +3162,19 @@ def process_checker_review(request):
         community_guidelines = float(request.POST.get('community_guidelines', 0))
     except ValueError:
         messages.error(request, 'Invalid score values. Please use numbers between 0 and 10.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     for score in [content_quality, editorial_quality, technical_quality, copyright_compliance, community_guidelines]:
         if score < 0 or score > 10:
             messages.error(request, 'All scores must be between 0 and 10.')
-            return redirect('books:checker_dashboard')
+            return redirect('books:reviewer_dashboard')
     
     overall_score = (content_quality + editorial_quality + technical_quality) / 3
     
     recommendation = request.POST.get('recommendation')
     if recommendation not in ['approved', 'needs_revision', 'rejected']:
         messages.error(request, 'Invalid recommendation.')
-        return redirect('books:checker_dashboard')
+        return redirect('books:reviewer_dashboard')
     
     comments = request.POST.get('comments', '').strip()
     if not comments:
@@ -3184,14 +3184,14 @@ def process_checker_review(request):
         with transaction.atomic():
             assignment = ReviewAssignment.objects.filter(
                 book=book,
-                checker=request.user,
+                reviewer=request.user,
                 status=ReviewAssignment.STATUS_ACCEPTED
             ).first()
             
             if not assignment:
                 assignment = ReviewAssignment.objects.filter(
                     book=book,
-                    checker=request.user
+                    reviewer=request.user
                 ).first()
             
             workflow_recommendation = {
@@ -3201,11 +3201,11 @@ def process_checker_review(request):
             }.get(recommendation, 'major_revision')
             
             if assignment:
-                review = CheckerReview.objects.create(
+                review = ReviewerReview.objects.create(
                     assignment=assignment,
                     book=book,
                     book_version=assignment.book_version if assignment else book.versions.filter(is_current=True).first(),
-                    checker=request.user,
+                    reviewer=request.user,
                     recommendation=workflow_recommendation,
                     overall_comment=comments,
                     content_quality=int(content_quality / 2) if content_quality else None,
@@ -3220,10 +3220,10 @@ def process_checker_review(request):
                     required_corrections=comments,
                 )
             else:
-                review = CheckerReview.objects.create(
+                review = ReviewerReview.objects.create(
                     book=book,
                     book_version=book.versions.filter(is_current=True).first(),
-                    checker=request.user,
+                    reviewer=request.user,
                     recommendation=workflow_recommendation,
                     overall_comment=comments,
                     content_quality=int(content_quality / 2) if content_quality else None,
@@ -3251,14 +3251,14 @@ def process_checker_review(request):
             else:
                 book.status = Book.STATUS_REJECTED
             
-            book.checker_score = overall_score
-            book.checker_reviewed_at = timezone.now()
+            book.reviewer_score = overall_score
+            book.reviewer_reviewed_at = timezone.now()
             book.save()
             
             BookActivityLog.objects.create(
                 book=book,
                 user=request.user,
-                action='checker_submitted_review',
+                action='reviewer_submitted_review',
                 old_status=Book.STATUS_UNDER_REVIEW,
                 new_status=book.status,
                 notes=f'Score: {overall_score:.1f}/10'
@@ -3270,7 +3270,7 @@ def process_checker_review(request):
         logger.error(f"Error processing review: {str(e)}")
         messages.error(request, f'An error occurred: {str(e)}')
     
-    return redirect('books:checker_dashboard')
+    return redirect('books:reviewer_dashboard')
 
 
 # =============================================

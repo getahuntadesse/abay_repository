@@ -11,8 +11,8 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 class QualityReview(models.Model):
     """Quality review model for books"""
     REVIEW_TYPES = (
-        ('checker', 'Checker Review'),
-        ('maker', 'Maker Review'),
+        ('reviewer', 'Reviewer Review'),
+        ('editor', 'Editor Review'),
         ('admin', 'Admin Review'),
     )
     
@@ -33,7 +33,7 @@ class QualityReview(models.Model):
         on_delete=models.CASCADE,
         related_name='quality_reviews'
     )
-    review_type = models.CharField(max_length=20, choices=REVIEW_TYPES, default='checker')
+    review_type = models.CharField(max_length=20, choices=REVIEW_TYPES, default='reviewer')
     
     # Review scores (0-10)
     content_quality = models.DecimalField(

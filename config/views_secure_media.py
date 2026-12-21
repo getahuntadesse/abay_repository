@@ -47,7 +47,7 @@ PROTECTED_MEDIA_PREFIXES = (
 def _user_may_access_book_file(user, relative_path: str) -> bool:
     """
     Authorization for manuscript / sample files.
-    - Staff (admin/maker/checker): allowed
+    - Staff (admin/editor/reviewer): allowed
     - Book author: allowed
     - Client with completed purchase of a published book: allowed
     - Free published books: allowed for authenticated users
@@ -57,7 +57,7 @@ def _user_may_access_book_file(user, relative_path: str) -> bool:
         return False
 
     role = getattr(user, "role", None)
-    if role in ("admin", "maker", "checker") or user.is_staff or user.is_superuser:
+    if role in ("admin", "editor", "reviewer") or user.is_staff or user.is_superuser:
         return True
 
     try:

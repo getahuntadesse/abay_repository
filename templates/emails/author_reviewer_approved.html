@@ -1,9 +1,9 @@
 {% extends 'emails/base_email.html' %}
 
 {% block content %}
-<h2>✅ Book Approved by Checker</h2>
+<h2>✅ Book Approved by Reviewer</h2>
 <p>Dear {{ user.full_name }},</p>
-<p>Great news! Your book <strong>"{{ book.title }}"</strong> has been approved by our quality checker.</p>
+<p>Great news! Your book <strong>"{{ book.title }}"</strong> has been approved by our quality reviewer.</p>
 
 <div class="status-box">
     <p><strong>Overall Score:</strong> <span class="score-high">{{ review.overall_score|floatformat:1 }}/10</span></p>
@@ -19,7 +19,7 @@
 </div>
 {% endif %}
 
-<p>Your book is now being reviewed by our maker team for final publication. You will receive another notification once it's published.</p>
+<p>Your book is now being reviewed by our editor team for final publication. You will receive another notification once it's published.</p>
 
 <p><a href="{{ site_url }}{% url 'books:detail' book.id %}" class="button">View Your Book</a></p>
 

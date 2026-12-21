@@ -147,11 +147,11 @@
                     Initial Review
                 </h1>
                 <p class="mb-0 opacity-75">
-                    Review the completeness of this manuscript before forwarding to a checker.
+                    Review the completeness of this manuscript before forwarding to a reviewer.
                 </p>
             </div>
             <div class="col-md-4 text-md-end mt-3 mt-md-0">
-                <a href="{% url 'books:maker_dashboard' %}" class="btn btn-outline-gold">
+                <a href="{% url 'books:editor_dashboard' %}" class="btn btn-outline-gold">
                     <i class="fas fa-arrow-left me-2"></i> Back to Dashboard
                 </a>
             </div>
@@ -294,11 +294,11 @@
                                 <label class="form-check-label w-100" for="dec-complete" style="cursor:pointer;">
                                     <div class="d-flex align-items-center gap-2 mb-1">
                                         <i class="fas fa-check-circle text-success fa-lg"></i>
-                                        <strong>Complete — Forward to Checker</strong>
+                                        <strong>Complete — Forward to Reviewer</strong>
                                     </div>
                                     <small class="text-muted">
                                         The manuscript meets initial requirements. It will move to
-                                        <em>Awaiting Checker Assignment</em> so you can assign a quality checker.
+                                        <em>Awaiting Reviewer Assignment</em> so you can assign a quality reviewer.
                                     </small>
                                 </label>
                             </div>
@@ -342,7 +342,7 @@
                         <button type="submit" class="btn btn-gold" id="submitBtn">
                             <i class="fas fa-paper-plane me-2"></i>Submit Decision
                         </button>
-                        <a href="{% url 'books:maker_dashboard' %}" class="btn btn-outline-gold">
+                        <a href="{% url 'books:editor_dashboard' %}" class="btn btn-outline-gold">
                             <i class="fas fa-times me-2"></i>Cancel
                         </a>
                     </div>

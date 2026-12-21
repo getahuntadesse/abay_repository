@@ -50,24 +50,24 @@ class WorkflowService:
             
             logger.info(f"Book {book.id} ({book.title}) submitted by {user.username}")
             
-            # Create notification for makers
+            # Create notification for editors
             try:
                 from .notification_service import NotificationService
-                NotificationService.notify_makers_new_submission(book)
+                NotificationService.notify_editors_new_submission(book)
             except Exception as e:
                 logger.warning(f"Failed to send notification: {e}")
             
             return book
     
     @staticmethod
-    def initial_review(book, maker, decision, notes):
+    def initial_review(book, editor, decision, notes):
         """
-        Maker performs initial review of submitted book.
+        Editor performs initial review of submitted book.
         """
         from ..models import BookActivityLog, Book
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can perform initial review")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can perform initial review")
         
         if book.status not in [Book.STATUS_SUBMITTED, Book.STATUS_INITIAL_REVIEW]:
             raise ValueError(f"Book must be in SUBMITTED or INITIAL_REVIEW status. Current: {book.status}")
@@ -76,20 +76,20 @@ class WorkflowService:
             old_status = book.status
             
             if decision == 'accept':
-                # Move to awaiting checker
-                book.status = Book.STATUS_AWAITING_CHECKER
-                book.maker_notes = notes
-                message = f"Initial review passed. Moving to checker assignment."
+                # Move to awaiting reviewer
+                book.status = Book.STATUS_AWAITING_REVIEWER
+                book.editor_notes = notes
+                message = f"Initial review passed. Moving to reviewer assignment."
             elif decision == 'reject':
                 # Reject the book
                 book.status = Book.STATUS_REJECTED
-                book.maker_notes = notes
+                book.editor_notes = notes
                 message = f"Initial review rejected. Reason: {notes}"
             elif decision == 'needs_revision':
                 # Send back for revision
                 book.status = Book.STATUS_REVISION_REQUIRED
                 book.revision_notes = notes
-                book.maker_notes = notes
+                book.editor_notes = notes
                 message = f"Initial review: revision needed. Notes: {notes}"
             else:
                 raise ValueError(f"Invalid decision: {decision}")
@@ -99,8 +99,8 @@ class WorkflowService:
             # Log activity
             BookActivityLog.objects.create(
                 book=book,
-                user=maker,
-                action='maker_initial_review',
+                user=editor,
+                action='editor_initial_review',
                 old_status=old_status,
                 new_status=book.status,
                 notes=message
@@ -123,19 +123,19 @@ class WorkflowService:
             return book
     
     @staticmethod
-    def assign_checker(book, maker, checker, due_date, instructions=None):
+    def assign_reviewer(book, editor, reviewer, due_date, instructions=None):
         """
-        Assign a checker to a book.
+        Assign a reviewer to a book.
         """
         from ..models import ReviewAssignment, BookActivityLog, Book
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can assign checkers")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can assign reviewers")
         
-        if checker.role != 'checker':
-            raise ValueError("User must be a checker")
+        if reviewer.role != 'reviewer':
+            raise ValueError("User must be a reviewer")
         
-        if book.status != Book.STATUS_AWAITING_CHECKER:
+        if book.status != Book.STATUS_AWAITING_REVIEWER:
             raise ValueError(f"Book must be AWAITING_CHECKER. Current: {book.status}")
         
         # Get current version
@@ -150,76 +150,76 @@ class WorkflowService:
             assignment = ReviewAssignment.objects.create(
                 book=book,
                 book_version=current_version,
-                checker=checker,
-                maker=maker,
+                reviewer=reviewer,
+                editor=editor,
                 due_date=due_date,
                 instructions=instructions or '',
                 assignment_type='initial'
             )
             
             # Update book
-            book.checker_assigned = checker
+            book.reviewer_assigned = reviewer
             book.status = Book.STATUS_UNDER_REVIEW
             book.save()
             
             # Log activity
             BookActivityLog.objects.create(
                 book=book,
-                user=maker,
-                action='maker_assigned_checker',
+                user=editor,
+                action='editor_assigned_reviewer',
                 old_status=old_status,
                 new_status=Book.STATUS_UNDER_REVIEW,
-                notes=f"Assigned to {checker.get_full_name() or checker.username}"
+                notes=f"Assigned to {reviewer.get_full_name() or reviewer.username}"
             )
             
-            logger.info(f"Checker {checker.username} assigned to book {book.id}")
+            logger.info(f"Reviewer {reviewer.username} assigned to book {book.id}")
             
-            # Notify checker
+            # Notify reviewer
             try:
                 from .notification_service import NotificationService
-                NotificationService.notify_checker_assigned(assignment)
+                NotificationService.notify_reviewer_assigned(assignment)
             except Exception as e:
                 logger.warning(f"Failed to send notification: {e}")
             
             return assignment
     
     @staticmethod
-    def checker_accept_assignment(assignment, checker):
+    def reviewer_accept_assignment(assignment, reviewer):
         """
-        Checker accepts a review assignment.
+        Reviewer accepts a review assignment.
         """
         from ..models import BookActivityLog, Book
         
-        if assignment.checker != checker:
-            raise ValueError("Assignment does not belong to this checker")
+        if assignment.reviewer != reviewer:
+            raise ValueError("Assignment does not belong to this reviewer")
         
         if assignment.status != assignment.STATUS_ASSIGNED:
             raise ValueError(f"Assignment must be ASSIGNED. Current: {assignment.status}")
         
         with transaction.atomic():
-            assignment.accept(checker)
+            assignment.accept(reviewer)
             
             # Log activity
             BookActivityLog.objects.create(
                 book=assignment.book,
-                user=checker,
-                action='checker_accepted',
-                notes=f"Checker {checker.get_full_name()} accepted assignment"
+                user=reviewer,
+                action='reviewer_accepted',
+                notes=f"Reviewer {reviewer.get_full_name()} accepted assignment"
             )
             
-            logger.info(f"Checker {checker.username} accepted assignment {assignment.id}")
+            logger.info(f"Reviewer {reviewer.username} accepted assignment {assignment.id}")
             
             return assignment
     
     @staticmethod
-    def checker_submit_review(assignment, checker, review_data):
+    def reviewer_submit_review(assignment, reviewer, review_data):
         """
-        Checker submits a review for a book.
+        Reviewer submits a review for a book.
         """
-        from ..models import CheckerReview, BookActivityLog
+        from ..models import ReviewerReview, BookActivityLog
         
-        if assignment.checker != checker:
-            raise ValueError("Assignment does not belong to this checker")
+        if assignment.reviewer != reviewer:
+            raise ValueError("Assignment does not belong to this reviewer")
         
         if assignment.status not in [assignment.STATUS_ACCEPTED, assignment.STATUS_IN_PROGRESS]:
             raise ValueError(f"Assignment must be ACCEPTED or IN_PROGRESS. Current: {assignment.status}")
@@ -232,11 +232,11 @@ class WorkflowService:
         
         with transaction.atomic():
             # Create review
-            review = CheckerReview.objects.create(
+            review = ReviewerReview.objects.create(
                 assignment=assignment,
                 book=assignment.book,
                 book_version=assignment.book_version,
-                checker=checker,
+                reviewer=reviewer,
                 recommendation=review_data.get('recommendation'),
                 overall_comment=review_data.get('overall_comment'),
                 content_quality=review_data.get('content_quality'),
@@ -276,40 +276,40 @@ class WorkflowService:
                 assignment.book.status = Book.STATUS_REVISION_REQUIRED
                 assignment.book.revision_notes = review.overall_comment
             
-            assignment.book.checker_score = review.overall_score
-            assignment.book.checker_reviewed_at = timezone.now()
+            assignment.book.reviewer_score = review.overall_score
+            assignment.book.reviewer_reviewed_at = timezone.now()
             assignment.book.save()
             
             # Log activity
             BookActivityLog.objects.create(
                 book=assignment.book,
-                user=checker,
-                action='checker_submitted_review',
+                user=reviewer,
+                action='reviewer_submitted_review',
                 old_status=old_status,
                 new_status=assignment.book.status,
                 notes=f"Review submitted. Score: {review.overall_score}/10. Recommendation: {recommendation}"
             )
             
-            logger.info(f"Review submitted for book {assignment.book.id} by checker {checker.username}")
+            logger.info(f"Review submitted for book {assignment.book.id} by reviewer {reviewer.username}")
             
-            # Notify maker
+            # Notify editor
             try:
                 from .notification_service import NotificationService
-                NotificationService.notify_maker_review_completed(assignment.book)
+                NotificationService.notify_editor_review_completed(assignment.book)
             except Exception as e:
                 logger.warning(f"Failed to send notification: {e}")
             
             return review
     
     @staticmethod
-    def maker_make_decision(book, maker, decision, comment):
+    def editor_make_decision(book, editor, decision, comment):
         """
-        Maker makes final decision based on checker reviews.
+        Editor makes final decision based on reviewer reviews.
         """
         from ..models import EditorialDecision, BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can make final decisions")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can make final decisions")
         
         if book.status != Book.STATUS_REVIEW_COMPLETED:
             raise ValueError(f"Book must be REVIEW_COMPLETED. Current: {book.status}")
@@ -320,7 +320,7 @@ class WorkflowService:
             # Create editorial decision
             editorial = EditorialDecision.objects.create(
                 book=book,
-                maker=maker,
+                editor=editor,
                 decision=decision,
                 comment=comment
             )
@@ -343,8 +343,8 @@ class WorkflowService:
             # Log activity
             BookActivityLog.objects.create(
                 book=book,
-                user=maker,
-                action='maker_final_decision',
+                user=editor,
+                action='editor_final_decision',
                 old_status=old_status,
                 new_status=book.status,
                 notes=f"Decision: {decision}. Comment: {comment}"
@@ -367,14 +367,14 @@ class WorkflowService:
             return editorial
     
     @staticmethod
-    def publish_manuscript(book, maker, data):
+    def publish_manuscript(book, editor, data):
         """
         Publish a manuscript.
         """
         from ..models import PublicationRecord, BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can publish books")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can publish books")
         
         if book.status not in [Book.STATUS_ACCEPTED, Book.STATUS_PENDING_PUBLICATION]:
             raise ValueError(f"Book must be ACCEPTED or PENDING_PUBLICATION. Current: {book.status}")
@@ -392,7 +392,7 @@ class WorkflowService:
             # Create publication record
             publication = PublicationRecord.objects.create(
                 book=book,
-                published_by=maker,
+                published_by=editor,
                 publication_date=timezone.now(),
                 version=book.current_version or 1,
                 notes=data.get('notes', '')
@@ -401,14 +401,14 @@ class WorkflowService:
             # Log activity
             BookActivityLog.objects.create(
                 book=book,
-                user=maker,
-                action='maker_published',
+                user=editor,
+                action='editor_published',
                 old_status=old_status,
                 new_status=Book.STATUS_PUBLISHED,
-                notes=f"Book published by {maker.get_full_name() or maker.username}"
+                notes=f"Book published by {editor.get_full_name() or editor.username}"
             )
             
-            logger.info(f"Book {book.id} published by {maker.username}")
+            logger.info(f"Book {book.id} published by {editor.username}")
             
             # Notify author
             try:
@@ -474,33 +474,33 @@ class WorkflowService:
             
             logger.info(f"Revision v{new_version_number} submitted for book {book.id}")
             
-            # Notify maker
+            # Notify editor
             try:
                 from .notification_service import NotificationService
-                NotificationService.notify_maker_revision_submitted(book)
+                NotificationService.notify_editor_revision_submitted(book)
             except Exception as e:
                 logger.warning(f"Failed to send notification: {e}")
             
             return new_version
     
     @staticmethod
-    def maker_request_revision(book, maker, revision_data):
+    def editor_request_revision(book, editor, revision_data):
         """
-        Maker requests revision from author.
+        Editor requests revision from author.
         """
         from ..models import RevisionRequest, BookActivityLog
         
-        if maker.role not in ['maker', 'admin']:
-            raise ValueError("Only makers can request revisions")
+        if editor.role not in ['editor', 'admin']:
+            raise ValueError("Only editors can request revisions")
         
         with transaction.atomic():
             # Create revision request
             revision_request = RevisionRequest.objects.create(
                 book=book,
-                requested_by=maker,
+                requested_by=editor,
                 required_changes=revision_data.get('required_changes', ''),
                 reviewer_comments=revision_data.get('reviewer_comments', ''),
-                maker_instructions=revision_data.get('maker_instructions', ''),
+                editor_instructions=revision_data.get('editor_instructions', ''),
                 revision_deadline=revision_data.get('revision_deadline'),
                 re_review_required=revision_data.get('re_review_required', False)
             )
@@ -514,14 +514,14 @@ class WorkflowService:
             # Log activity
             BookActivityLog.objects.create(
                 book=book,
-                user=maker,
-                action='maker_requested_revision',
+                user=editor,
+                action='editor_requested_revision',
                 old_status=old_status,
                 new_status=Book.STATUS_REVISION_REQUIRED,
                 notes=f"Revision requested. Changes: {revision_data.get('required_changes', '')[:100]}"
             )
             
-            logger.info(f"Revision requested for book {book.id} by {maker.username}")
+            logger.info(f"Revision requested for book {book.id} by {editor.username}")
             
             # Notify author
             try:
@@ -542,8 +542,8 @@ class WorkflowValidator:
         valid_transitions = {
             Book.STATUS_DRAFT: [Book.STATUS_SUBMITTED, Book.STATUS_CANCELLED],
             Book.STATUS_SUBMITTED: [Book.STATUS_INITIAL_REVIEW, Book.STATUS_REJECTED],
-            Book.STATUS_INITIAL_REVIEW: [Book.STATUS_AWAITING_CHECKER, Book.STATUS_REJECTED, Book.STATUS_REVISION_REQUIRED],
-            Book.STATUS_AWAITING_CHECKER: [Book.STATUS_UNDER_REVIEW],
+            Book.STATUS_INITIAL_REVIEW: [Book.STATUS_AWAITING_REVIEWER, Book.STATUS_REJECTED, Book.STATUS_REVISION_REQUIRED],
+            Book.STATUS_AWAITING_REVIEWER: [Book.STATUS_UNDER_REVIEW],
             Book.STATUS_UNDER_REVIEW: [Book.STATUS_REVIEW_COMPLETED, Book.STATUS_REVISION_REQUIRED],
             Book.STATUS_REVIEW_COMPLETED: [Book.STATUS_ACCEPTED, Book.STATUS_REJECTED, Book.STATUS_REVISION_REQUIRED],
             Book.STATUS_REVISION_REQUIRED: [Book.STATUS_RESUBMITTED, Book.STATUS_REJECTED],

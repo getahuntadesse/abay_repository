@@ -143,8 +143,8 @@
             <div class="stat-card">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <div class="stat-number">{{ total_checkers|default:0|intcomma }}</div>
-                        <div class="stat-label">Checkers</div>
+                        <div class="stat-number">{{ total_reviewers|default:0|intcomma }}</div>
+                        <div class="stat-label">Reviewers</div>
                     </div>
                     <div class="stat-icon"><i class="fas fa-search"></i></div>
                 </div>
@@ -346,7 +346,7 @@
             <div class="stat-card">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <div class="stat-number">{{ avg_checker_score|floatformat:1|default:0 }}</div>
+                        <div class="stat-number">{{ avg_reviewer_score|floatformat:1|default:0 }}</div>
                         <div class="stat-label">Avg Quality Score</div>
                     </div>
                     <div class="stat-icon"><i class="fas fa-star"></i></div>

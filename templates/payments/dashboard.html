@@ -250,7 +250,7 @@
             <i class="fas fa-coins me-2" style="color: var(--primary-gold);"></i>
             Payment Dashboard
         </h2>
-        {% if True %}{# view already restricts to admin/maker/finance #}
+        {% if True %}{# view already restricts to admin/editor/finance #}
         <div class="d-flex flex-wrap gap-2">
                         <a href="{% url 'payments:finance_settings' %}" class="btn btn-outline-warning me-2">
                 <i class="fas fa-sliders-h me-2"></i> Finance Settings
@@ -279,7 +279,7 @@
         </div>
     </div>
 
-    {% if user.role == 'admin' or user.role == 'maker' or user.role == 'finance' %}
+    {% if user.role == 'admin' or user.role == 'editor' or user.role == 'finance' %}
     <!-- Admin View: Statistics -->
     <div class="row g-4 mb-4">
         <div class="col-md-3 col-sm-6">

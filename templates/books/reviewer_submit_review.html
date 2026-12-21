@@ -155,7 +155,7 @@
                 </p>
             </div>
             <div class="col-md-4 text-md-end mt-3 mt-md-0">
-                <a href="{% url 'books:checker_dashboard' %}" class="btn btn-outline-gold">
+                <a href="{% url 'books:reviewer_dashboard' %}" class="btn btn-outline-gold">
                     <i class="fas fa-arrow-left me-2"></i> Dashboard
                 </a>
             </div>
@@ -202,7 +202,7 @@
             <div class="info-card" style="border-left-color: var(--info-blue);">
                 <h6 class="text-muted text-uppercase small fw-bold mb-2">
                     <i class="fas fa-info-circle me-1" style="color:var(--info-blue);"></i>
-                    Maker's Instructions
+                    Editor's Instructions
                 </h6>
                 <p class="small mb-0">{{ assignment.instructions }}</p>
             </div>
@@ -368,7 +368,7 @@
                         <button type="submit" class="btn btn-gold" id="submitBtn">
                             <i class="fas fa-paper-plane me-2"></i>Submit Review
                         </button>
-                        <a href="{% url 'books:checker_dashboard' %}" class="btn btn-outline-gold">
+                        <a href="{% url 'books:reviewer_dashboard' %}" class="btn btn-outline-gold">
                             <i class="fas fa-save me-2"></i>Save & Return Later
                         </a>
                     </div>

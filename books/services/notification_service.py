@@ -52,34 +52,34 @@ class NotificationService:
             return False
 
     @staticmethod
-    def notify_makers_new_submission(book):
-        makers = User.objects.filter(role="maker", is_active=True)
+    def notify_editors_new_submission(book):
+        editors = User.objects.filter(role="editor", is_active=True)
         title = f"New Book Submission: {book.title}"
         message = f'{_author_name(book.author)} has submitted "{book.title}" for review.'
-        link = f"/books/maker/initial-review/{book.id}/"
-        for maker in makers:
-            NotificationService._in_app(book, maker, "new_submission", title, message, link)
+        link = f"/books/editor/initial-review/{book.id}/"
+        for editor in editors:
+            NotificationService._in_app(book, editor, "new_submission", title, message, link)
             NotificationService._email(
-                maker,
+                editor,
                 f"[Abay] {title}",
                 message + f"\n\nOpen: {link}",
                 book=book,
                 event_type="submission_confirmation",
             )
-        logger.info("Notified %s makers about submission %s", makers.count(), book.id)
+        logger.info("Notified %s editors about submission %s", editors.count(), book.id)
 
     @staticmethod
-    def notify_checker_assigned(assignment):
+    def notify_reviewer_assigned(assignment):
         book = assignment.book
         title = f"New Review Assignment: {book.title}"
         due = getattr(assignment, "due_date", None)
         message = f'You have been assigned to review "{book.title}".' + (
             f" Due date: {due}." if due else ""
         )
-        link = f"/books/checker/view/{assignment.id}/"
-        NotificationService._in_app(book, assignment.checker, "checker_assigned", title, message, link)
+        link = f"/books/reviewer/view/{assignment.id}/"
+        NotificationService._in_app(book, assignment.reviewer, "reviewer_assigned", title, message, link)
         NotificationService._email(
-            assignment.checker,
+            assignment.reviewer,
             f"[Abay] {title}",
             message + f"\n\nOpen: {link}",
             book=book,
@@ -87,15 +87,15 @@ class NotificationService:
         )
 
     @staticmethod
-    def notify_maker_review_completed(book):
-        makers = User.objects.filter(role="maker", is_active=True)
+    def notify_editor_review_completed(book):
+        editors = User.objects.filter(role="editor", is_active=True)
         title = f"Review Completed: {book.title}"
         message = f'Review has been completed for "{book.title}".'
-        link = f"/books/maker/decision/{book.id}/"
-        for maker in makers:
-            NotificationService._in_app(book, maker, "review_completed", title, message, link)
+        link = f"/books/editor/decision/{book.id}/"
+        for editor in editors:
+            NotificationService._in_app(book, editor, "review_completed", title, message, link)
             NotificationService._email(
-                maker,
+                editor,
                 f"[Abay] {title}",
                 message + f"\n\nOpen: {link}",
                 book=book,
@@ -177,15 +177,15 @@ class NotificationService:
         )
 
     @staticmethod
-    def notify_maker_revision_submitted(book):
-        makers = User.objects.filter(role="maker", is_active=True)
+    def notify_editor_revision_submitted(book):
+        editors = User.objects.filter(role="editor", is_active=True)
         title = f"Revision Submitted: {book.title}"
         message = f'{_author_name(book.author)} submitted a revision for "{book.title}".'
-        link = f"/books/maker/decision/{book.id}/"
-        for maker in makers:
-            NotificationService._in_app(book, maker, "revision_submitted", title, message, link)
+        link = f"/books/editor/decision/{book.id}/"
+        for editor in editors:
+            NotificationService._in_app(book, editor, "revision_submitted", title, message, link)
             NotificationService._email(
-                maker,
+                editor,
                 f"[Abay] {title}",
                 message + f"\n\nOpen: {link}",
                 book=book,

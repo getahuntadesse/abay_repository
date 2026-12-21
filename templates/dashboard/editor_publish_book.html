@@ -186,10 +186,10 @@
                     <div class="row mt-3">
                         <div class="col-md-6">
                             <strong>Quality Score:</strong>
-                            {% if book.checker_score %}
+                            {% if book.reviewer_score %}
                                 <span class="quality-score">
-                                    <span class="score {% if book.checker_score >= 7 %}score-high{% elif book.checker_score >= 5 %}score-medium{% else %}score-low{% endif %}">
-                                        {{ book.checker_score|floatformat:1 }}/10
+                                    <span class="score {% if book.reviewer_score >= 7 %}score-high{% elif book.reviewer_score >= 5 %}score-medium{% else %}score-low{% endif %}">
+                                        {{ book.reviewer_score|floatformat:1 }}/10
                                     </span>
                                 </span>
                             {% else %}
@@ -239,7 +239,7 @@
                         <button type="submit" class="btn btn-gold flex-grow-1" id="publishBtn">
                             <i class="fas fa-check me-2"></i> Confirm Publish
                         </button>
-                        <a href="{% url 'books:maker_dashboard' %}" class="btn btn-outline-gold">
+                        <a href="{% url 'books:editor_dashboard' %}" class="btn btn-outline-gold">
                             <i class="fas fa-times me-2"></i> Cancel
                         </a>
                     </div>

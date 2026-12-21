@@ -10,7 +10,7 @@
     <p><strong>Uploaded:</strong> {{ book.created_at|date:"F j, Y, g:i a" }}</p>
 </div>
 
-<p>The book has been sent to our makers for initial review. You will receive updates as it progresses through our quality assurance process.</p>
+<p>The book has been sent to our editors for initial review. You will receive updates as it progresses through our quality assurance process.</p>
 
 <p><a href="{{ site_url }}{% url 'books:detail' book.id %}" class="button">View Book Details</a></p>
 

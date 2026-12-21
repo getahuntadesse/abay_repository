@@ -12,7 +12,7 @@
     <p><strong>Language:</strong> {{ book.language|default:"English" }}</p>
 </div>
 
-<p>Please review this book and assign it to an appropriate checker for quality assessment.</p>
+<p>Please review this book and assign it to an appropriate reviewer for quality assessment.</p>
 
 <p><a href="{{ site_url }}{% url 'books:detail' book.id %}" class="button">Review Book</a></p>
 

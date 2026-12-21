@@ -410,8 +410,8 @@ def role_based_redirect(user):
         'admin': 'accounts:admin_dashboard',
         'finance': 'accounts:finance_dashboard',
         'author': 'accounts:author_dashboard',
-        'checker': 'books:checker_dashboard',
-        'maker': 'books:maker_dashboard',
+        'reviewer': 'books:reviewer_dashboard',
+        'editor': 'books:editor_dashboard',
         'client': 'accounts:client_dashboard',
     }
     return role_redirects.get(user.role, 'accounts:client_dashboard')
@@ -629,7 +629,22 @@ def register_author(request):
     if request.method == 'POST':
         logger.info("POST request received for author registration")
         
-        form = AuthorRegistrationForm(request.POST, request.FILES)
+        # National ID comes only from the Fayda-verified data, never from the posted form
+        post_data = request.POST.copy()
+        verified_id = str((verified_data or {}).get('national_id', '') or '')
+        if len(verified_id) != 16 or not verified_id.isdigit() or verified_id == '1234567890123456':
+            request.session.pop('fayda_verified_data', None)
+            request.session.pop('fayda_verified', None)
+            messages.error(request, 'Fayda verification is incomplete. Please verify again.')
+            return render(request, 'accounts/register_author.html', {
+                'form': AuthorRegistrationForm(),
+                'verified_data': None,
+                'fayda_picture': '',
+                'debug': settings.DEBUG,
+                'verification_required': True
+            })
+        post_data['national_id'] = verified_id
+        form = AuthorRegistrationForm(post_data, request.FILES)
         
         if form.is_valid():
             try:
@@ -845,14 +860,9 @@ def oidc_initiate(request):
         
         logger.info(f"OIDC Initiate - National ID: {national_id[:4] if national_id else 'None'}****")
         
-        if not national_id:
-            return JsonResponse({
-                'success': False,
-                'message': 'National ID is required.'
-            }, status=400)
-        
-        national_id_clean = national_id.replace('-', '').replace(' ', '')
-        if len(national_id_clean) != 16 or not national_id_clean.isdigit():
+        # National ID is optional here: the verified ID comes from Fayda after login
+        national_id_clean = (national_id or '').replace('-', '').replace(' ', '')
+        if national_id_clean and (len(national_id_clean) != 16 or not national_id_clean.isdigit()):
             return JsonResponse({
                 'success': False,
                 'message': 'Invalid National ID format. Must be 16 digits.'
@@ -1110,7 +1120,7 @@ def oidc_callback(request):
         
         user_data = {
             'full_name': decoded_user_info.get('name', decoded_user_info.get('full_name', '')),
-            'national_id': request.session.get('fayda_national_id', ''),
+            'national_id': str(decoded_user_info.get('individual_id') or '').replace('-', '').replace(' ', ''),
             'email': decoded_user_info.get('email', ''),
             'phone': decoded_user_info.get('phone_number', decoded_user_info.get('phone', '')),
             'address': decoded_user_info.get('address', ''),
@@ -1125,6 +1135,7 @@ def oidc_callback(request):
         }
         
         logger.info(f"Picture stored in user_data: {bool(picture)}")
+        logger.info(f"OIDC - userinfo claims: {sorted(decoded_user_info.keys())}; national_id len={len(user_data['national_id'])}, digits_only={user_data['national_id'].isdigit()}")
         
         request.session['fayda_verified_data'] = user_data
         request.session['fayda_verified'] = True
@@ -1344,7 +1355,7 @@ def oidc_callback_view(request):
         
         user_data = {
             'full_name': decoded_user_info.get('name', decoded_user_info.get('full_name', '')),
-            'national_id': request.session.get('fayda_national_id', ''),
+            'national_id': str(decoded_user_info.get('individual_id') or '').replace('-', '').replace(' ', ''),
             'email': decoded_user_info.get('email', ''),
             'phone': decoded_user_info.get('phone_number', decoded_user_info.get('phone', '')),
             'address': decoded_user_info.get('address', ''),
@@ -1359,6 +1370,7 @@ def oidc_callback_view(request):
         }
         
         logger.info(f"Picture stored in user_data: {bool(picture)}")
+        logger.info(f"OIDC - userinfo claims: {sorted(decoded_user_info.keys())}; national_id len={len(user_data['national_id'])}, digits_only={user_data['national_id'].isdigit()}")
         
         request.session['fayda_verified_data'] = user_data
         request.session['fayda_verified'] = True
@@ -1650,8 +1662,8 @@ def author_dashboard(request):
         in_review = books.filter(status='in_review').count()
         needs_revision = books.filter(status='needs_revision').count()
         rejected = books.filter(status='rejected').count()
-        checker_approved = books.filter(status='checker_approved').count()
-        maker_revision_needed = books.filter(status='maker_revision_needed').count()
+        reviewer_approved = books.filter(status='reviewer_approved').count()
+        editor_revision_needed = books.filter(status='editor_revision_needed').count()
         total_downloads = books.aggregate(total=Sum('downloads_count'))['total'] or 0
         recent_books = books[:10]
         
@@ -1674,8 +1686,8 @@ def author_dashboard(request):
             'in_review': in_review,
             'needs_revision': needs_revision,
             'rejected': rejected,
-            'checker_approved': checker_approved,
-            'maker_revision_needed': maker_revision_needed,
+            'reviewer_approved': reviewer_approved,
+            'editor_revision_needed': editor_revision_needed,
             'total_downloads': total_downloads,
             'total_earned': total_earned,
             'total_paid': total_paid,
@@ -1693,27 +1705,27 @@ def author_dashboard(request):
 
 
 @login_required
-def checker_dashboard(request):
-    """Checker dashboard — redirects to canonical books:checker_dashboard."""
-    if request.user.role != 'checker':
-        logger.warning(f"Unauthorized checker dashboard access attempt by {request.user.username} (role: {request.user.role})")
+def reviewer_dashboard(request):
+    """Reviewer dashboard — redirects to canonical books:reviewer_dashboard."""
+    if request.user.role != 'reviewer':
+        logger.warning(f"Unauthorized reviewer dashboard access attempt by {request.user.username} (role: {request.user.role})")
         messages.error(request, 'You do not have permission to access this page.')
         return redirect(role_based_redirect(request.user))
     
-    logger.info(f"Checker dashboard accessed by: {request.user.username} - redirecting to books app")
-    return redirect('books:checker_dashboard')
+    logger.info(f"Reviewer dashboard accessed by: {request.user.username} - redirecting to books app")
+    return redirect('books:reviewer_dashboard')
 
 
 @login_required
-def maker_dashboard(request):
-    """Maker dashboard — redirects to canonical books:maker_dashboard."""
-    if request.user.role != 'maker':
-        logger.warning(f"Unauthorized maker dashboard access attempt by {request.user.username} (role: {request.user.role})")
+def editor_dashboard(request):
+    """Editor dashboard — redirects to canonical books:editor_dashboard."""
+    if request.user.role != 'editor':
+        logger.warning(f"Unauthorized editor dashboard access attempt by {request.user.username} (role: {request.user.role})")
         messages.error(request, 'You do not have permission to access this page.')
         return redirect(role_based_redirect(request.user))
     
-    logger.info(f"Maker dashboard accessed by: {request.user.username} - redirecting to books app")
-    return redirect('books:maker_dashboard')
+    logger.info(f"Editor dashboard accessed by: {request.user.username} - redirecting to books app")
+    return redirect('books:editor_dashboard')
 
 
 @login_required
@@ -1767,15 +1779,15 @@ def client_dashboard(request):
 
 
 @login_required
-def process_checker_review(request):
-    if request.user.role != 'checker':
-        logger.warning(f"Unauthorized checker review attempt by {request.user.username} (role: {request.user.role})")
+def process_reviewer_review(request):
+    if request.user.role != 'reviewer':
+        logger.warning(f"Unauthorized reviewer review attempt by {request.user.username} (role: {request.user.role})")
         messages.error(request, 'You do not have permission to perform this action.')
         return redirect(role_based_redirect(request.user))
 
     if request.method != 'POST':
         messages.error(request, 'Invalid request method.')
-        return redirect('accounts:checker_dashboard')
+        return redirect('accounts:reviewer_dashboard')
 
     book_id = request.POST.get('book_id')
     content_quality = request.POST.get('content_quality')
@@ -1788,7 +1800,7 @@ def process_checker_review(request):
 
     if not all([book_id, content_quality, editorial_quality, technical_quality, recommendation]):
         messages.error(request, 'Please fill in all required fields.')
-        return redirect('accounts:checker_dashboard')
+        return redirect('accounts:reviewer_dashboard')
 
     try:
         from books.models import Book, BookReview
@@ -1804,7 +1816,7 @@ def process_checker_review(request):
         for score in scores:
             if score < 0 or score > 10:
                 messages.error(request, 'Scores must be between 0 and 10.')
-                return redirect('accounts:checker_dashboard')
+                return redirect('accounts:reviewer_dashboard')
 
         overall_score = sum(scores) / len(scores)
 
@@ -1824,19 +1836,19 @@ def process_checker_review(request):
 
         # Update book status
         if recommendation == 'approved':
-            book.status = 'checker_approved'
+            book.status = 'reviewer_approved'
         elif recommendation == 'needs_revision':
             book.status = 'needs_revision'
             book.revision_notes = comments or 'Please revise based on feedback.'
         else:
             book.status = 'rejected'
 
-        book.checker_reviewed_at = timezone.now()
-        book.checker_score = round(overall_score, 1)
+        book.reviewer_reviewed_at = timezone.now()
+        book.reviewer_score = round(overall_score, 1)
         book.save()
 
         # Log successful review
-        logger.info(f"Checker review submitted by {request.user.username} for book '{book.title}' (ID: {book.id}) - Score: {overall_score:.1f}")
+        logger.info(f"Reviewer review submitted by {request.user.username} for book '{book.title}' (ID: {book.id}) - Score: {overall_score:.1f}")
 
         messages.success(request, f'Review for "{book.title}" submitted successfully!')
         
@@ -1852,12 +1864,12 @@ def process_checker_review(request):
         traceback.print_exc()
         messages.error(request, f'An error occurred: {str(e)}')
 
-    return redirect('accounts:checker_dashboard')
+    return redirect('accounts:reviewer_dashboard')
 
 
 @login_required
 def view_book_for_review(request, book_id):
-    if request.user.role != 'checker':
+    if request.user.role != 'reviewer':
         logger.warning(f"Unauthorized view book for review attempt by {request.user.username}")
         messages.error(request, 'You do not have permission to access this page.')
         return redirect(role_based_redirect(request.user))
@@ -1875,24 +1887,24 @@ def view_book_for_review(request, book_id):
 
 @login_required
 def publish_book(request, book_id):
-    if request.user.role != 'maker':
+    if request.user.role != 'editor':
         logger.warning(f"Unauthorized publish attempt by {request.user.username} (role: {request.user.role})")
         messages.error(request, 'You do not have permission to perform this action.')
         return redirect(role_based_redirect(request.user))
 
-    book = get_object_or_404(Book, id=book_id, status='checker_approved')
+    book = get_object_or_404(Book, id=book_id, status='reviewer_approved')
 
     if request.method == 'POST':
         book.status = 'published'
         book.published_at = timezone.now()
-        book.maker_approved_at = timezone.now()
+        book.editor_approved_at = timezone.now()
         book.save()
         
         # Log publication
         logger.info(f"Book '{book.title}' (ID: {book.id}) published by {request.user.username}")
         
         messages.success(request, f'Book "{book.title}" has been published successfully!')
-        return redirect('accounts:maker_dashboard')
+        return redirect('accounts:editor_dashboard')
 
     context = {
         'user': request.user,

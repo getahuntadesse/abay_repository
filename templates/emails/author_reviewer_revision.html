@@ -3,7 +3,7 @@
 {% block content %}
 <h2>🔄 Book Needs Revision</h2>
 <p>Dear {{ user.full_name }},</p>
-<p>Your book <strong>"{{ book.title }}"</strong> needs revision based on our quality checker's feedback.</p>
+<p>Your book <strong>"{{ book.title }}"</strong> needs revision based on our quality reviewer's feedback.</p>
 
 <div class="status-box">
     <p><strong>Overall Score:</strong> <span class="score-medium">{{ review.overall_score|floatformat:1 }}/10</span></p>
