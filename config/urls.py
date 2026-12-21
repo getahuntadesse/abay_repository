@@ -1,6 +1,7 @@
 # config/urls.py
 from django.contrib import admin
 from django.urls import path, include
+from accounts.views import oidc_callback_view as fayda_oidc_callback_view
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.generic import RedirectView
@@ -31,6 +32,7 @@ urlpatterns = [
     # APPS
     # ============================================
     path('books/', include('books.urls')),
+    path('callback/', fayda_oidc_callback_view, name='fayda_callback'),  # registered Fayda redirect URI
     path('accounts/', include('accounts.urls')),
     path('payments/', include('payments.urls')),
     path('notifications/', include('notifications.urls')),

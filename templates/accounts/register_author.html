@@ -689,14 +689,9 @@
                 nationalId = nationalIdInput.value.replace(/\s+/g, '');
             }
             
-            // If no national ID in form, use session value or default
+            // The verified National ID is taken from Fayda after login, not from this page
             if (!nationalId) {
                 nationalId = '{{ request.session.fayda_national_id|default:"" }}';
-                if (!nationalId) {
-                    // For development - use a test ID
-                    nationalId = '1234567890123456';
-                    console.warn('Using test National ID. In production, collect this from the user.');
-                }
             }
 
             // Call the OIDC Initiate Endpoint
