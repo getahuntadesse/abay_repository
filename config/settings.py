@@ -763,3 +763,4 @@ SESSION_ENGINE = config(
     'SESSION_ENGINE',
     default='django.contrib.sessions.backends.db',
 )
+DEFAULT_FILE_STORAGE = "books.storage.SafeFileSystemStorage"

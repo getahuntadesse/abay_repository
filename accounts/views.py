@@ -320,12 +320,8 @@ def save_fayda_picture(user, picture_data):
 # ============================================
 
 def get_client_ip(request):
-    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded_for:
-        ip = x_forwarded_for.split(',')[0]
-    else:
-        ip = request.META.get('REMOTE_ADDR')
-    return ip
+    # nginx sets X-Real-IP to the real peer address; X-Forwarded-For can be faked by the client
+    return (request.META.get('HTTP_X_REAL_IP') or request.META.get('REMOTE_ADDR') or '0.0.0.0').strip()
 
 
 from django.conf import settings as _settings
@@ -485,7 +481,15 @@ def login_view(request):
                 messages.error(request, f'Too many failed attempts. Please try again in {LOGIN_LOCKOUT_SECONDS // 60} minutes.')
                 return render(request, 'accounts/login.html', {'form': form})
             
+            ukey = f'login_user_{username.lower()}'
+            if cache.get(ukey, 0) >= LOGIN_MAX_ATTEMPTS:
+                logger.warning(f"AUTH - Username locked: {username} from {client_ip}")
+                messages.error(request, f'Account temporarily locked due to too many failed attempts. Try again in {LOGIN_LOCKOUT_SECONDS // 60} minutes.')
+                return render(request, 'accounts/login.html', {'form': form})
+
             user = authenticate(request, username=username, password=password)
+            if user is not None and user.is_active:
+                cache.delete(ukey)
             
             if user is not None and user.is_active:
                 reset_login_attempts(client_ip)
@@ -529,6 +533,12 @@ def login_view(request):
                 else:
                     messages.error(request, f'Invalid username or password. {remaining} attempts remaining.')
         else:
+            raw_user = sanitize_input((request.POST.get('username') or '').strip())
+            if raw_user and request.POST.get('password'):
+                increment_login_attempts(client_ip, raw_user)
+                _uk = f'login_user_{raw_user.lower()}'
+                cache.set(_uk, cache.get(_uk, 0) + 1, LOGIN_LOCKOUT_SECONDS)
+                logger.warning(f'AUTH - Login failed (form): Username={raw_user}, IP={client_ip}')
             messages.error(request, 'Please correct the errors below.')
     else:
         form = LoginForm()
@@ -778,11 +788,19 @@ def verify_2fa(request):
             messages.error(request, "Enter the verification code.")
             return render(request, "accounts/verify_2fa.html", {"email": user.email})
 
+        fkey = f"2fa_fail_{user.id}"
+        if cache.get(fkey, 0) >= LOGIN_MAX_ATTEMPTS:
+            request.session.pop(SESSION_USER_KEY, None)
+            messages.error(request, "Too many wrong codes. Please try again later.")
+            return redirect("accounts:login")
+
         ok = verify_otp(user.id, token, request=request) or consume_backup_code(user, token)
         if not ok:
+            cache.set(fkey, cache.get(fkey, 0) + 1, LOGIN_LOCKOUT_SECONDS)
             messages.error(request, "Invalid or expired code. Try again or use a backup code.")
             return render(request, "accounts/verify_2fa.html", {"email": user.email})
 
+        cache.delete(fkey)
         remember = request.session.pop(SESSION_REMEMBER_KEY, False)
         request.session.pop(SESSION_USER_KEY, None)
         login(request, user)
@@ -2082,6 +2100,11 @@ def profile_edit(request):
             if request.FILES['profile_image'].size > 5 * 1024 * 1024:
                 logger.warning(f"Profile image too large for user {user.username}: {request.FILES['profile_image'].size} bytes")
                 messages.error(request, 'Profile image size must be less than 5MB.')
+                return render(request, 'accounts/profile_edit.html', {'user': user})
+            from books.utils.secure_upload import validate_cover_image
+            ok_img, err_img = validate_cover_image(request.FILES['profile_image'])
+            if not ok_img:
+                messages.error(request, err_img)
                 return render(request, 'accounts/profile_edit.html', {'user': user})
             user.profile_image = request.FILES['profile_image']
 

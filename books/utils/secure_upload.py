@@ -48,6 +48,10 @@ MALICIOUS_CONTENT = (
 )
 
 
+# PDF active content (JavaScript / launch / embedded-file actions), scanned over the WHOLE file
+PDF_ACTIVE_MARKERS = (b"/javascript", b"/launch", b"/embeddedfile", b"<?php")
+
+
 def extension(filename: str) -> str:
     return os.path.splitext(filename or "")[1].lower()
 
@@ -70,6 +74,37 @@ def _contains_malware_signature(uploaded_file) -> bool:
     return any(sig in head for sig in MALICIOUS_CONTENT)
 
 
+def _scan_whole_file(uploaded_file, markers, chunk=1024 * 1024) -> bool:
+    """True if any marker occurs anywhere in the file (case-insensitive), read in chunks."""
+    keep = max(len(m) for m in markers) - 1
+    try:
+        pos = uploaded_file.tell()
+    except Exception:
+        pos = 0
+    try:
+        uploaded_file.seek(0)
+        tail = b""
+        while True:
+            data = uploaded_file.read(chunk)
+            if not data:
+                return False
+            buf = (tail + data).lower()
+            if any(m in buf for m in markers):
+                return True
+            tail = buf[-keep:]
+    finally:
+        try:
+            uploaded_file.seek(pos)
+        except Exception:
+            pass
+
+
+def has_blocked_inner_extension(filename: str) -> bool:
+    """shell.php.pdf -> True (a blocked extension before the final one)."""
+    parts = os.path.basename(filename or "").lower().split(".")
+    return any("." + p in BLOCKED_EXTENSIONS for p in parts[1:-1])
+
+
 def sanitize_filename(filename: str) -> str:
     name = os.path.basename(filename or "file")
     name = re.sub(r"[^\w.\-]", "_", name)
@@ -84,6 +119,8 @@ def validate_book_file(uploaded_file) -> Tuple[bool, str]:
         return True, ""
     name = getattr(uploaded_file, "name", "") or ""
     ext = extension(name)
+    if has_blocked_inner_extension(name):
+        return False, "File name contains a blocked extension."
     if ext in BLOCKED_EXTENSIONS:
         return False, f"File type {ext} is not allowed."
     if ext not in BOOK_EXTENSIONS:
@@ -94,6 +131,9 @@ def validate_book_file(uploaded_file) -> Tuple[bool, str]:
         return False, "File content does not match its extension (signature check failed)."
     if _contains_malware_signature(uploaded_file):
         return False, "File contains blocked content."
+    if ext == ".pdf" and _scan_whole_file(uploaded_file, PDF_ACTIVE_MARKERS):
+        logger.warning("Blocked PDF with active content: %s", name)
+        return False, "This PDF contains scripts, launch actions or embedded files and cannot be accepted."
     return True, ""
 
 
@@ -102,6 +142,8 @@ def validate_cover_image(uploaded_file) -> Tuple[bool, str]:
         return True, ""
     name = getattr(uploaded_file, "name", "") or ""
     ext = extension(name)
+    if has_blocked_inner_extension(name):
+        return False, "File name contains a blocked extension."
     if ext in BLOCKED_EXTENSIONS or ext == ".svg" or ext == ".svgz":
         return False, "SVG and other scriptable image types are not allowed for covers."
     if ext not in COVER_EXTENSIONS:
